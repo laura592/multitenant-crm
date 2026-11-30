@@ -319,17 +319,26 @@ class InformationRequest extends Model
     /**
      * Da stato del preventivo a esito della proposta.
      *
-     * "Scaduto" conta come un no: dopo la validita' il cliente non ha detto
-     * niente, e per l'azienda e' un no (vedi ScadiPreventivi). Senza questo
-     * una trattativa scaduta lasciava la richiesta su "preventivo inviato"
-     * per sempre.
+     * "Scaduto" vale come "inviato", NON come un no.
+     *
+     * Scaduto vuol dire che la NOSTRA offerta e' decaduta, non che il
+     * cliente ha rifiutato: e' la stessa distinzione per cui la pagina
+     * "Da sollecitare" tiene dentro gli scaduti, anzi li mette in cima --
+     * li' la telefonata serve di piu', non di meno.
+     *
+     * Contarlo come un rifiuto scriveva "Preventivo non accettato" in bocca
+     * a quattordici clienti che non avevano detto niente (Laura,
+     * 30/11/2026: "Ventidue da una parte e' scaduto, dall'altra non
+     * accettato"). Un no non detto non si mette agli atti: quando il no
+     * arriva davvero, lo stato del preventivo si porta a "rifiutato" e la
+     * richiesta si chiude da se'.
      */
     private static function esitoDelPreventivo(string $status): string
     {
         return match ($status) {
             'accettato' => 'accettato',
-            'rifiutato', 'scaduto' => 'rifiutato',
-            'inviato' => 'inviato',
+            'rifiutato' => 'rifiutato',
+            'inviato', 'scaduto' => 'inviato',
             default => 'bozza',
         };
     }
