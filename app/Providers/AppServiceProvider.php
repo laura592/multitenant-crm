@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Support\EurekaClient;
 use App\Support\Gestionale\DiarioEsecuzioni;
 use App\Support\Gestionale\EurekaSolaLettura;
+use App\Support\Lavori\SorveglianzaLavoriNotturni;
 use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Infolist;
 use Filament\Notifications\Notification;
@@ -64,8 +65,16 @@ class AppServiceProvider extends ServiceProvider
     {
         // Quando gira ogni lavoro con Eureka e com'e' finito: in cima alla
         // revisione del sync (22/09/2026).
+        //
+        // La sorveglianza dello scheduler e' un'altra cosa e sta accanto, non
+        // dentro: il diario vive nel processo del comando (sa cosa ha trovato,
+        // ma non viene mai avviato se il comando muore prima di partire),
+        // questa vive nel processo di schedule:run (non sa cosa il comando
+        // faceva, ma lo vede cadere comunque). Servono tutte e due — vedi
+        // SorveglianzaLavoriNotturni.
         if ($this->app->runningInConsole()) {
             DiarioEsecuzioni::registra();
+            SorveglianzaLavoriNotturni::registra();
         }
 
         // Fuori produzione la posta non deve raggiungere nessun cliente vero.

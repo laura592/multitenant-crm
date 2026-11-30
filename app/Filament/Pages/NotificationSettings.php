@@ -53,6 +53,7 @@ class NotificationSettings extends Page implements HasForms
             'notify_customer_gestionale_review_emails' => $azienda?->notificationRecipients('customer_gestionale_review') ?? [],
             'notify_gestionale_sync_digest_emails' => $azienda?->notificationRecipients('gestionale_sync_digest') ?? [],
             'notify_gestionale_sync_failed_emails' => $azienda?->notificationRecipients('gestionale_sync_failed') ?? [],
+            'notify_lavori_notturni_emails' => $azienda?->notificationRecipients('lavori_notturni') ?? [],
             'notify_service_report_emails' => $azienda?->notificationRecipients('service_report') ?? [],
             'notify_quote_response_emails' => $azienda?->notificationRecipients('quote_response') ?? [],
             'notify_sollecito_pagamento_emails' => $azienda?->notificationRecipients('sollecito_pagamento') ?? [],
@@ -146,6 +147,13 @@ class NotificationSettings extends Page implements HasForms
                     ->splitKeys([',', 'Tab'])
                     ->color('danger')
                     ->helperText('Avviso quando il sync automatico giornaliero non riesce a raggiungere Eureka.'),
+                TagsInput::make('notify_lavori_notturni_emails')
+                    ->label('Lavori automatici fermi')
+                    ->placeholder('indirizzo@esempio.it')
+                    ->nestedRecursiveRules(['email'])
+                    ->splitKeys([',', 'Tab'])
+                    ->color('danger')
+                    ->helperText('Quando un lavoro notturno (import, sync, promemoria, coda) fallisce e non si riprende: una mail per guasto, non una per giro, con un richiamo dopo una settimana se resta rotto. Senza nessun indirizzo vale la lista "Sync Eureka fallito".'),
                 TagsInput::make('notify_sollecito_pagamento_emails')
                     ->label('Solleciti di pagamento')
                     ->placeholder('indirizzo@esempio.it')
@@ -178,6 +186,7 @@ class NotificationSettings extends Page implements HasForms
         $gestionaleReviewRecipients = array_values(array_unique(array_filter((array) ($state['notify_customer_gestionale_review_emails'] ?? []))));
         $gestionaleSyncDigestRecipients = array_values(array_unique(array_filter((array) ($state['notify_gestionale_sync_digest_emails'] ?? []))));
         $gestionaleSyncFailedRecipients = array_values(array_unique(array_filter((array) ($state['notify_gestionale_sync_failed_emails'] ?? []))));
+        $lavoriNotturniRecipients = array_values(array_unique(array_filter((array) ($state['notify_lavori_notturni_emails'] ?? []))));
         $serviceReportRecipients = array_values(array_unique(array_filter((array) ($state['notify_service_report_emails'] ?? []))));
         $quoteResponseRecipients = array_values(array_unique(array_filter((array) ($state['notify_quote_response_emails'] ?? []))));
         $sollecitoPagamentoRecipients = array_values(array_unique(array_filter((array) ($state['notify_sollecito_pagamento_emails'] ?? []))));
@@ -192,6 +201,7 @@ class NotificationSettings extends Page implements HasForms
             'notify_customer_gestionale_review_emails' => $gestionaleReviewRecipients,
             'notify_gestionale_sync_digest_emails' => $gestionaleSyncDigestRecipients,
             'notify_gestionale_sync_failed_emails' => $gestionaleSyncFailedRecipients,
+            'notify_lavori_notturni_emails' => $lavoriNotturniRecipients,
             'notify_service_report_emails' => $serviceReportRecipients,
             'notify_quote_response_emails' => $quoteResponseRecipients,
             'notify_sollecito_pagamento_emails' => $sollecitoPagamentoRecipients,

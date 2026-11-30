@@ -37,6 +37,11 @@ final class DiarioEsecuzioni
         'eureka:import-fatture' => ['Fatture', 'ogni notte alle 05:45', 26],
         'eureka:import-kpi-contabili' => ['Fatturato e cash flow', 'ogni notte alle 06:15', 26],
         'eureka:allinea-fatture-rapportini' => ['Fatture dei rapportini', 'ogni notte alle 06:45', 26],
+        // Questi due girano da settembre/novembre ma non erano in elenco:
+        // la pagina li taceva, e un lavoro che non compare da nessuna parte
+        // non puo' risultare rotto (30/11/2026).
+        'rapportini:allinea-schede' => ['Correzioni fatte su Eureka', 'ogni notte alle 04:30', 26],
+        'eureka:importi-fatturati' => ['Importi davvero fatturati', 'ogni notte alle 07:00', 26],
         'eureka:sweep-materials-catalog' => ['Catalogo materiali', 'ogni lunedì alle 06:00', 8 * 24],
     ];
 
@@ -111,7 +116,15 @@ final class DiarioEsecuzioni
      * Lo stato di ogni lavoro per la striscia in cima alla revisione del sync:
      * l'ultimo giro, se e' fermo da troppo, e i totali in parole.
      *
-     * @return array<int, array{etichetta: string, quando: string, ultimo: ?EsecuzioneEureka, stato: string, riepilogo: ?string}>
+     * ATTENZIONE a cosa NON dice: e' lo stato dell'ULTIMO giro, non la
+     * storia. Un lavoro caduto stanotte e riuscito la notte dopo torna 'ok'
+     * e la pagina non ricorda piu' niente — e' cosi' che i tredici
+     * fallimenti del 15 e 16 novembre 2026 sono spariti dalla striscia alle
+     * 03:00 del 17 senza che nessuno li avesse visti. Per "cosa e' rotto e
+     * da quando" c'e' Lavori\SorveglianzaLavoriNotturni, che tiene le righe
+     * dei fallimenti finche' qualcuno non le ha viste.
+     *
+     * @return array<int, array{comando: string, etichetta: string, quando: string, ultimo: ?EsecuzioneEureka, stato: string, riepilogo: ?string}>
      */
     public static function stato(): array
     {
@@ -130,6 +143,7 @@ final class DiarioEsecuzioni
             };
 
             return [
+                'comando' => $comando,
                 'etichetta' => $etichetta,
                 'quando' => $quando,
                 'ultimo' => $ultimo,
@@ -137,6 +151,28 @@ final class DiarioEsecuzioni
                 'riepilogo' => self::inParole($ultimo?->riepilogo),
             ];
         })->values()->all();
+    }
+
+    /**
+     * Quanti giri sono finiti male nelle ultime $ore, anche se poi il lavoro
+     * si e' ripreso.
+     *
+     * Serve perche' stato() dice solo com'e' andato l'ULTIMO giro, e la notte
+     * dopo cancella la precedente: aprendo la pagina il 17/11/2026 i tredici
+     * fallimenti del 15 e del 16 non c'erano piu' da nessuna parte, e la
+     * striscia diceva che era tutto in regola. Era vero in quel momento e
+     * falso come risposta alla domanda che si stava facendo.
+     */
+    public static function fallimentiRecenti(int $ore = 48): int
+    {
+        if (! self::tabellaPronta()) {
+            return 0;
+        }
+
+        return EsecuzioneEureka::whereIn('comando', array_keys(self::LAVORI))
+            ->where('esito', EsecuzioneEureka::ERRORE)
+            ->where('avviata_il', '>=', now()->subHours($ore))
+            ->count();
     }
 
     /** {"import-rapportini": {"creati": 3, "aggiornati": 10}} -> "creati 3 · aggiornati 10" */

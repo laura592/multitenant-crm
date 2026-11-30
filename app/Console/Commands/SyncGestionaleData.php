@@ -32,6 +32,7 @@ class SyncGestionaleData extends Command
             ->filter->hasGestionaleEurekaCredentials();
 
         $sent = 0;
+        $rinunciato = false;
 
         foreach ($tenants as $tenant) {
             $results = (new GestionaleSyncRunner($tenant))->run();
@@ -42,7 +43,22 @@ class SyncGestionaleData extends Command
             // da "niente da segnalare" senza questo controllo, quindi
             // un'interruzione di Eureka passerebbe silenziosamente inosservata.
             if ($results['eurekaUnreachable']) {
-                $this->warn("{$tenant->name}: Eureka irraggiungibile, sync saltato.");
+                $rinunciato = true;
+
+                $endpoint = collect($results['apiIssues'])
+                    ->map(fn (array $issue) => "{$issue['endpoint']} {$issue['failures']}/{$issue['attempts']} ({$issue['statuses']})")
+                    ->implode('; ');
+
+                $this->warn("{$tenant->name}: Eureka irraggiungibile, sync saltato. {$endpoint}");
+
+                // Log::error e non solo $this->warn(): e' da qui che
+                // DiarioEsecuzioni prende il "perche'" della riga che sta
+                // chiudendo. Senza, sulla pagina del sync si leggeva
+                // "terminato con errore" — vero e inutile.
+                Log::error('gestionale:sync ha rinunciato: Eureka non ha risposto a nessuna chiamata', [
+                    'tenant' => $tenant->slug,
+                    'endpoint' => $endpoint,
+                ]);
 
                 $failedRecipients = $tenant->notificationRecipients('gestionale_sync_failed');
 
@@ -91,6 +107,22 @@ class SyncGestionaleData extends Command
 
         $this->info("Digest sync Eureka inviato a {$sent} tenant.");
 
-        return self::SUCCESS;
+        // Uscire con 0 dopo aver rinunciato era il buco piu' grosso di tutti.
+        //
+        // Nella notte del 16/11/2026 questo comando ha provato 9.151 chiamate
+        // e le ha perse tutte (502 x6234 su /show/q/*, 502 e connessioni
+        // rifiutate su /anagrafica/cerca): ha mandato la mail "controllo
+        // automatico non riuscito" e poi e' uscito con SUCCESS. DiarioEsecuzioni
+        // guarda il codice di uscita, quindi ha scritto "ok", la pagina ha
+        // detto "Tutti i lavori con Eureka sono in regola" e in ottantasei
+        // giri di sync non e' mai esistita una riga di errore. Un lavoro che
+        // non puo' risultare fallito e' un lavoro che nessuno controlla.
+        //
+        // Attenzione a cosa NON fa fallire: gli apiIssues di un singolo
+        // endpoint (il 403 noto su /crm_api/m14/search) restano un SUCCESS con
+        // digest, perche' durano da mesi e un fallimento ogni notte diventa un
+        // avviso che si ignora. Qui si esce con errore solo quando il sync ha
+        // rinunciato del tutto.
+        return $rinunciato ? self::FAILURE : self::SUCCESS;
     }
 }

@@ -4,6 +4,7 @@ namespace App\Filament\Widgets\Sezioni;
 
 use App\Filament\Widgets\FailedGestionaleServiceReportsWidget;
 use App\Filament\Widgets\IlMioGiroWidget;
+use App\Filament\Widgets\LavoriNotturniFallitiWidget;
 use App\Filament\Widgets\MezziSenzaScadenzeWidget;
 use App\Filament\Widgets\PrioritaWidget;
 use App\Filament\Widgets\RapportiniBloccatiWidget;
@@ -44,6 +45,7 @@ class SezioneDaFare extends SezioneWidget
     public static function contenuto(): array
     {
         return [
+            LavoriNotturniFallitiWidget::class,
             IlMioGiroWidget::class,
             PrioritaWidget::class,
             UpcomingDeadlinesWidget::class,

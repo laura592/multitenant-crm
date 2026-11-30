@@ -7,6 +7,7 @@ use App\Filament\Widgets\DashboardStatsWidget;
 use App\Filament\Widgets\FailedGestionaleServiceReportsWidget;
 use App\Filament\Widgets\IlMioGiroWidget;
 use App\Filament\Widgets\LatestQuotesWidget;
+use App\Filament\Widgets\LavoriNotturniFallitiWidget;
 use App\Filament\Widgets\MagazzinoStatsWidget;
 use App\Filament\Widgets\MezziSenzaScadenzeWidget;
 use App\Filament\Widgets\PrioritaWidget;
@@ -188,6 +189,11 @@ class AdminPanelProvider extends PanelProvider
                 TimbraWidget::class,
 
                 SezioneDaFare::class,
+                // Primo di tutti quando c'e': se gli import notturni non
+                // girano, i numeri dei riquadri sotto sono vecchi e vale la
+                // pena saperlo prima di guardarli. Si nasconde da solo
+                // quando non c'e' niente di rotto.
+                LavoriNotturniFallitiWidget::class,
                 IlMioGiroWidget::class,
                 PrioritaWidget::class,
                 UpcomingDeadlinesWidget::class,

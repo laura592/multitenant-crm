@@ -1,14 +1,21 @@
 <x-filament-widgets::widget>
-    <x-filament::section heading="Ultimi aggiornamenti da Eureka" description="Quando è girato ogni lavoro con Eureka, com'è finito e cosa ha trovato." collapsible :collapsed="$tuttoBene && ! $inCorso">
+    {{-- Non si collassa quando c'e' stato un fallimento di recente, anche se
+         ora e' tutto verde: chiuso, il riquadro direbbe solo "in regola" e
+         sarebbe ancora la riga che nel novembre 2026 ha coperto due giorni di
+         giri caduti. --}}
+    <x-filament::section heading="Ultimi aggiornamenti da Eureka" description="Quando è girato ogni lavoro con Eureka, com'è finito e cosa ha trovato." collapsible :collapsed="$tuttoBene && ! $inCorso && ! $storico">
         {{-- Il verdetto sta sopra l'elenco, e quando e' tutto a posto
              l'elenco si apre solo se lo si chiede: in cima a questa pagina
              serve sapere se c'e' qualcosa da fare, non sei righe di storia. --}}
         <div style="display:flex;align-items:center;gap:.5rem;padding:2px 0 10px;" class="text-sm">
             <span style="width:.6rem;height:.6rem;border-radius:999px;flex:none;"
-                  class="{{ $tuttoBene ? 'bg-success-500' : 'bg-danger-500' }}"></span>
+                  class="{{ ! $tuttoBene ? 'bg-danger-500' : ($storico ? 'bg-warning-500' : 'bg-success-500') }}"></span>
             <span class="font-medium {{ $tuttoBene ? 'text-gray-700 dark:text-gray-200' : 'text-danger-600 dark:text-danger-400' }}">
                 {{ $verdetto }}
             </span>
+            @if ($storico)
+                <span class="text-xs text-warning-600 dark:text-warning-400">— {{ $storico }}</span>
+            @endif
             @if ($inCorso)
                 <span class="text-xs text-info-600 dark:text-info-400">— una sincronizzazione è in corso</span>
             @endif

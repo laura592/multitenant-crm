@@ -34,6 +34,7 @@ class Tenant extends Model implements HasName
         'notify_customer_gestionale_review_emails',
         'notify_gestionale_sync_digest_emails',
         'notify_gestionale_sync_failed_emails',
+        'notify_lavori_notturni_emails',
         'notify_service_report_emails',
         'phone',
         'fax',
@@ -67,6 +68,7 @@ class Tenant extends Model implements HasName
         'notify_customer_gestionale_review_emails' => 'array',
         'notify_gestionale_sync_digest_emails' => 'array',
         'notify_gestionale_sync_failed_emails' => 'array',
+        'notify_lavori_notturni_emails' => 'array',
         'notify_service_report_emails' => 'array',
         'notify_quote_response_emails' => 'array',
         'notify_sollecito_pagamento_emails' => 'array',
@@ -273,6 +275,17 @@ class Tenant extends Model implements HasName
             'customer_gestionale_review' => $this->normalizedRecipients($this->notify_customer_gestionale_review_emails, $gestionaleFallback),
             'gestionale_sync_digest' => $this->normalizedRecipients($this->notify_gestionale_sync_digest_emails, $gestionaleFallback),
             'gestionale_sync_failed' => $this->normalizedRecipients($this->notify_gestionale_sync_failed_emails, $gestionaleFallback),
+            // "Un lavoro automatico non funziona" (vedi
+            // ControllaLavoriNotturni). Qui la riserva e' importante quanto
+            // la lista: l'avviso nasce proprio perche' per due settimane
+            // nessuno ha saputo di tredici giri falliti, e un avviso che non
+            // parte perche' la casella e' vuota sarebbe lo stesso silenzio
+            // con un nome nuovo. Quindi ripiega su chi riceve gia' il "sync
+            // Eureka fallito", che e' la stessa persona che se ne occupa.
+            'lavori_notturni' => $this->normalizedRecipients(
+                $this->notify_lavori_notturni_emails,
+                $this->normalizedRecipients($this->notify_gestionale_sync_failed_emails, $gestionaleFallback),
+            ),
             // Nessun fallback ai destinatari globali: prima di questo campo il
             // rapportino non aveva alcuna lista fissa, solo un CC manuale a
             // ogni invio, quindi il default resta "nessuno".

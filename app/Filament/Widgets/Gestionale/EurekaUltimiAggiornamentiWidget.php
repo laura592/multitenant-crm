@@ -36,11 +36,22 @@ class EurekaUltimiAggiornamentiWidget extends Widget
             $per('mai') ? $per('mai').' mai '.($per('mai') === 1 ? 'partito' : 'partiti') : null,
         ]);
 
+        // "In regola" diceva solo com'era andato l'ultimo giro, e la notte
+        // riuscita cancellava quella fallita: il 17/11/2026 la striscia era
+        // verde e dei tredici giri caduti il 15 e il 16 non restava traccia
+        // in pagina. La memoria corta e' il motivo per cui nessuno se n'e'
+        // accorto, quindi quando e' caduto qualcosa di recente lo si dice
+        // anche se adesso gira.
+        $recenti = DiarioEsecuzioni::fallimentiRecenti(48);
+
         return [
             'lavori' => $lavori,
             'inCorso' => $per('in_corso') > 0,
-            'verdetto' => $guai ? implode(' · ', $guai) : 'Tutti i lavori con Eureka sono in regola.',
+            'verdetto' => $guai ? implode(' · ', $guai) : 'Tutti i lavori con Eureka sono in regola adesso.',
             'tuttoBene' => $guai === [],
+            'storico' => $guai === [] && $recenti > 0
+                ? ($recenti === 1 ? 'un giro è però fallito nelle ultime 48 ore' : "{$recenti} giri sono però falliti nelle ultime 48 ore")
+                : null,
         ];
     }
 }

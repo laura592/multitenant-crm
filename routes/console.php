@@ -218,3 +218,25 @@ Schedule::command('preventivi:scadi')
     ->dailyAt('06:30')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/preventivi-scaduti.log'));
+
+// Il guardiano di tutti quelli sopra: a notte finita, c'e' un lavoro che non
+// ha funzionato? Se si', lo scrive a una persona.
+//
+// Nasce dal 15 e 16 novembre 2026: tredici giri falliti di fila (Eureka
+// rispondeva 502 a tutto), nessun avviso, e la pagina "Sync Eureka" tornata
+// verde da sola alle 03:00 del 17 prima che qualcuno la aprisse. Il cron
+// manda tutto su /dev/null, quindi dei fallimenti restava solo una riga
+// ERROR nel log di giornata — e il 16 nemmeno quella, perche' il file era di
+// www-data e il cron gira come deploy (vedi il permission => 0664 in
+// config/logging.php).
+//
+// Alle 07:30: dopo l'ultimo lavoro notturno (eureka:importi-fatturati alle
+// 07:00) e prima che l'ufficio apra il pannello, cosi' chi arriva ha gia'
+// l'avviso in casella e il riquadro rosso in dashboard.
+//
+// Una volta al giorno e non a ogni fallimento, di proposito: i 500 a raffica
+// di Eureka sono documentati e brevo:sincronizza-consensi fallisce ogni ora
+// da giorni — un avviso per giro vorrebbe dire ventiquattro mail al giorno,
+// cioe' nessuna letta. Le regole di silenzio stanno in
+// ControllaLavoriNotturni.
+Schedule::command('lavori:controlla')->dailyAt('07:30');
