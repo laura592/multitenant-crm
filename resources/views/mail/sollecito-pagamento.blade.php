@@ -90,7 +90,7 @@
      prima della tabella, e si saluterebbe prima di aver detto di che cosa si
      parla. --}}
 <div style="margin-top:18px;color:#334155;">
-	<div>La ringraziamo per la collaborazione e restiamo a disposizione.</div>
+	<div>Restiamo a disposizione per qualsiasi chiarimento e la ringraziamo per la collaborazione.</div>
 	<div style="margin-top:10px;">Cordiali saluti,</div>
 	<div style="font-weight:700;">{{ $tenant?->legal_name ?: ($tenant?->name ?: config('app.name')) }}</div>
 </div>

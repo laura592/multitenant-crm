@@ -94,17 +94,25 @@ class SollecitoPagamentoMail extends Mailable
     {
         $quante = count($fatture);
 
+        // Testo di Laura (30/11/2026), parola per parola. La chiusura --
+        // "Restiamo a disposizione... Cordiali saluti" -- NON sta qui ma nel
+        // template, dopo la tabella: dentro il testo modificabile verrebbe
+        // prima dei numeri, e si saluterebbe prima di aver detto di che cosa
+        // si parla.
         $cosa = $quante === 1
-            ? 'la fattura che le alleghiamo risulta ancora da saldare'
-            : 'le '.$quante.' fatture che le alleghiamo risultano ancora da saldare';
+            ? 'la fattura indicata nel riepilogo sottostante risulta ancora aperta'
+            : 'le fatture indicate nel riepilogo sottostante risultano ancora aperte';
+
+        $documenti = $quante === 1
+            ? 'copia del relativo documento'
+            : 'copia dei relativi documenti';
 
         return '<p>Buongiorno,</p>'
-            .'<p>dai nostri registri '.$cosa.'. Qui sotto trova il riepilogo, '
-            .'e in allegato la copia di ciascun documento.</p>'
-            .'<p>Se il pagamento è già stato effettuato la preghiamo di segnalarcelo: '
-            .'può darsi che non sia ancora stato registrato da noi, e in quel caso '
-            .'consideri pure questo messaggio come non inviato.</p>'
-            .'<p>Per qualsiasi chiarimento siamo a disposizione.</p>';
+            .'<p>dai nostri controlli amministrativi, '.$cosa.'. '
+            .'In allegato le inviamo '.$documenti.' per una più facile consultazione.</p>'
+            .'<p>Se avesse già provveduto al pagamento, la preghiamo cortesemente di '
+            .'segnalarcelo, così da permetterci di effettuare le opportune verifiche '
+            .'e aggiornare la nostra contabilità.</p>';
     }
 
     public function content(): Content
