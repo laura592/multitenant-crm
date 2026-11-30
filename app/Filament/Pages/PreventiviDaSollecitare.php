@@ -782,18 +782,28 @@ class PreventiviDaSollecitare extends Page implements HasTable
         // migrazione 2026_11_27_190000 e' andata a togliere.
         $nonSollecito = fn (string $alias) => " AND COALESCE({$alias}.tipo, 'preventivo') <> '".QuoteEmail::TIPO_SOLLECITO."'";
 
+        // A parita' di ISTANTE vince l'indirizzo del cliente, non uno dei
+        // nostri. Il 22/07/2026 su Hotel Colonna sono partiti quattro invii
+        // nello stesso minuto: tre di prova a noi e uno vero al cliente. Il
+        // "piu' recente" diventava un sorteggio, e aveva pescato il nostro:
+        // il sollecito sarebbe partito a lauragrb.1990@gmail.com invece che
+        // a info@hotelcolonnajesolo.com. Le righe di prova sono state tolte,
+        // ma la debolezza restava e con le prove ricapita.
+        $nostro = fn (string $alias) => "({$alias}.recipient_email LIKE '%@alexcaffe.%'"
+            ." OR {$alias}.recipient_email LIKE '%lauragrb%')";
+
         $singolo = 'SELECT qe.recipient_email FROM quote_emails qe'
             .' JOIN quotes q2 ON q2.id = qe.quote_id'
             .' LEFT JOIN quote_groups g2 ON g2.id = q2.quote_group_id AND g2.deleted_at IS NULL'
             ." WHERE {$stessaTrattativa} AND qe.status = 'sent' AND qe.deleted_at IS NULL"
             .$nonSollecito('qe')
-            .' ORDER BY qe.created_at DESC LIMIT 1';
+            .' ORDER BY qe.created_at DESC, '.$nostro('qe').' ASC LIMIT 1';
 
         $gruppo = 'SELECT qge.recipient_email FROM quote_group_emails qge'
             .' WHERE qge.quote_group_id = quote_groups.id'
             ." AND qge.status = 'sent' AND qge.deleted_at IS NULL"
             .$nonSollecito('qge')
-            .' ORDER BY qge.created_at DESC LIMIT 1';
+            .' ORDER BY qge.created_at DESC, '.$nostro('qge').' ASC LIMIT 1';
 
         return "MAX(COALESCE(({$singolo}), ({$gruppo})))";
     }
