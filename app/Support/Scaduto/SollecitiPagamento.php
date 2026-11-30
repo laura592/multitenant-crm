@@ -74,10 +74,11 @@ class SollecitiPagamento
             ->where('tipo', EurekaPartitaAperta::TIPO_CLIENTE)
             ->where('gestionale_code', $codice)
             ->where('saldo', '>', 0)
-            // COALESCE come nell'elenco: un riporto di apertura non ha
+            // La scadenza effettiva e' quella di PosizioneAperta, come
+            // nell'elenco e nel dettaglio: un riporto di apertura non ha
             // scadenza, vale la sua data (01/01/2023), che e' passata da un
-            // pezzo.
-            ->whereRaw('COALESCE(data_scadenza, data_fattura) < ?', [now()->toDateString()])
+            // pezzo. Era la quarta copia a mano della stessa regola.
+            ->whereRaw(PosizioneAperta::SCADENZA_EFFETTIVA.' < ?', [now()->toDateString()])
             ->orderBy('data_scadenza')
             ->orderBy('data_fattura')
             ->get();

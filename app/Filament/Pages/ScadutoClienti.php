@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Support\DisplayName;
 use App\Support\OutsideLivewireRender;
 use App\Support\Pdf\StampaTemporanea;
+use App\Support\Scaduto\PosizioneAperta;
 use App\Support\Scaduto\SollecitiPagamento;
 use Barryvdh\DomPDF\Facade\Pdf;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
@@ -128,19 +129,15 @@ class ScadutoClienti extends Page implements HasTable
     }
 
     /**
-     * Partite senza numero di fattura: i riporti di apertura del nuovo
-     * gestionale (a dare) e gli incassi che Eureka non ha abbinato a una
-     * fattura precisa (ad avere). Fino al 23/09/2026 erano scartate tutte
-     * e due, con lo stesso filtro — vedi il commento di classe.
+     * Che cosa sia una partita senza numero e quando una partita sia
+     * scaduta lo dice PosizioneAperta, una volta per tutte le schermate
+     * dello scaduto: fino al 30/11/2026 queste due definizioni erano
+     * riscritte anche nel dettaglio cliente e nel riquadro in testa, e
+     * sullo stesso cliente dicevano numeri diversi.
      */
-    private const SENZA_NUMERO = "(numero_fattura IS NULL OR numero_fattura = '')";
+    private const SENZA_NUMERO = PosizioneAperta::SENZA_NUMERO;
 
-    /**
-     * La data entro cui la partita andava pagata. Un riporto di apertura non
-     * ha scadenza: vale la sua data, che e' il giorno in cui il saldo e'
-     * stato riportato (01/01/2023), ed e' abbondantemente passata.
-     */
-    private const SCADENZA_EFFETTIVA = 'COALESCE(data_scadenza, data_fattura)';
+    private const SCADENZA_EFFETTIVA = PosizioneAperta::SCADENZA_EFFETTIVA;
 
     /**
      * La scadenza piu' vecchia si misura SOLO sul dare, ovunque la si usi:
@@ -448,14 +445,11 @@ class ScadutoClienti extends Page implements HasTable
                 ->where('tipo', EurekaPartitaAperta::TIPO_CLIENTE)
                 // Del dare entra solo cio' che e' gia' scaduto, dell'avere
                 // tutto: una nota di credito abbassa quello che il cliente
-                // deve a prescindere dalla sua data. Nel modo "tutti i
+                // deve a prescindere dalla sua data. La condizione e' quella
+                // di PosizioneAperta::soloDaChiedere, la stessa che il
+                // dettaglio cliente applica in PHP. Nel modo "tutti i
                 // saldi" non si taglia niente: il saldo e' il saldo.
-                ->when(! $this->tuttiISaldi, fn (Builder $q) => $q
-                    ->where(fn (Builder $q) => $q
-                        ->where(fn (Builder $q) => $q
-                            ->where('saldo', '>', 0)
-                            ->whereRaw(self::SCADENZA_EFFETTIVA.' < ?', [now()->toDateString()]))
-                        ->orWhere('saldo', '<', 0)))
+                ->when(! $this->tuttiISaldi, fn (Builder $q) => PosizioneAperta::soloDaChiedere($q))
                 ->groupBy('gestionale_code')
                 // Il netto positivo e' la condizione per comparire, e visto
                 // che le partite positive qui dentro sono solo quelle

@@ -6,6 +6,7 @@ use App\Filament\Resources\CustomerResource;
 use App\Models\Customer;
 use App\Models\EurekaPartitaAperta;
 use App\Support\DisplayName;
+use App\Support\Scaduto\PosizioneAperta;
 use App\Support\Scaduto\SollecitiPagamento;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
@@ -115,35 +116,90 @@ class DettaglioScaduto extends Page implements HasTable
     }
 
     /**
-     * I tre numeri in chiaro, perché due schermate che mostrano importi
-     * diversi per lo stesso cliente sembrano sbagliate anche quando non lo
-     * sono: il riepilogo espone lo SCADUTO (solo partite positive già
-     * scadute), qui si vede tutto, note di credito comprese. Senza dirlo,
-     * la differenza sembra un errore.
+     * La cifra da chiedere al telefono, e di che cosa e' fatta.
+     *
+     * Il numero in testa e' lo STESSO che l'elenco mostra nella colonna
+     * "Scaduto", perche' lo calcola la stessa regola
+     * (PosizioneAperta::scaduto). Prima era riscritto qui, e sbagliava in
+     * due modi opposti: chiedendo data_scadenza NON NULL buttava via i
+     * riporti di apertura — GLASWERKE SRL, che ha come unica partita il
+     * riporto del 01/01/2023 da 8.671,87, leggeva "Scaduto 0,00" sopra una
+     * tabella che diceva 8.671,87 — e non sottraendo l'avere gonfiava il
+     * resto: TIZIANA SRL da chiamare per 11.456,28 quando doveva 1.923,20.
+     *
+     * Le voci ad avere si nominano SEPARATE perche' si chiudono in modi
+     * diversi: una nota di credito si compensa con una fattura, un incasso
+     * non imputato e' denaro gia' arrivato che va abbinato in Eureka.
+     * Sommarle sotto "note di credito" — come faceva questa riga — manda
+     * chi telefona a cercare documenti che non esistono.
+     *
+     * Il saldo si nomina solo quando NON coincide con lo scaduto, cioe'
+     * solo quando ci sono fatture che devono ancora scadere: e' il totale
+     * che la tabella somma in fondo, e senza citarlo la pagina avrebbe di
+     * nuovo due numeri che non si riconducono l'uno all'altro.
      */
     public function getSubheading(): ?string
     {
-        $partite = $this->partite();
+        $posizione = PosizioneAperta::per($this->partite());
 
-        $scaduto = $partite
-            ->filter(fn (EurekaPartitaAperta $p) => (float) $p->saldo > 0
-                && $p->data_scadenza !== null
-                && $p->data_scadenza->isPast())
-            ->sum('saldo');
-        $crediti = $partite->filter(fn (EurekaPartitaAperta $p) => (float) $p->saldo < 0)->sum('saldo');
-        $saldo = $partite->sum('saldo');
+        $scaduto = $posizione->scaduto();
+        $note = abs($posizione->noteDiCredito());
+        $incassi = abs($posizione->incassiNonImputati());
+        $futuro = $posizione->nonAncoraScaduto();
 
-        $euro = fn ($v) => '€ '.number_format((float) $v, 2, ',', '.');
+        $euro = fn (float $v) => '€ '.number_format($v, 2, ',', '.');
 
-        $parti = ['Scaduto '.$euro($scaduto)];
+        // Un cliente che ha piu' avere che dare non e' "scaduto di meno
+        // zero": non c'e' niente da chiedergli, e dirlo cosi' evita che
+        // qualcuno telefoni leggendo il segno al rovescio.
+        $parti = [match (true) {
+            PosizioneAperta::trascurabile($scaduto) => 'Niente di scaduto',
+            $scaduto < 0 => 'A credito '.$euro(abs($scaduto)),
+            default => 'Scaduto '.$euro($scaduto),
+        }];
 
-        if ((float) $crediti !== 0.0) {
-            $parti[] = 'note di credito '.$euro($crediti);
-            $parti[] = 'saldo '.$euro($saldo);
+        $detrazioni = array_filter([
+            PosizioneAperta::trascurabile($note) ? null : $euro($note).' di note di credito, da compensare',
+            PosizioneAperta::trascurabile($incassi) ? null : $euro($incassi).' di incassi non imputati, da abbinare in Eureka',
+        ]);
+
+        if ($detrazioni !== []) {
+            $parti[] = 'già al netto di '.implode(' e ', $detrazioni);
+        }
+
+        if (! PosizioneAperta::trascurabile($futuro)) {
+            $parti[] = $euro($futuro).' non ancora scaduti';
+            $parti[] = 'saldo '.$euro($posizione->saldo());
         }
 
         return implode(' · ', $parti).' — codice Eureka '.$this->codice
             .($this->tipo === EurekaPartitaAperta::TIPO_FORNITORE ? ' (fornitore)' : '');
+    }
+
+    /**
+     * I giorni di ritardo come li conta lo scaduto, cioe' sulla scadenza
+     * EFFETTIVA.
+     *
+     * Non EurekaPartitaAperta::giorniDiRitardo(), che misura il ritardo
+     * sulla sola data_scadenza dichiarata: per i riporti di apertura
+     * tornava null e la colonna diceva "senza scadenza" in grigio. Su
+     * GLASWERKE SRL quella era l'unica riga della tabella, quindi la
+     * pagina annunciava in testa 8.671,87 di scaduto e subito sotto
+     * sembrava dire che non e' scaduto niente.
+     *
+     * Il metodo del modello resta com'e' perche' lo usa anche la mail di
+     * sollecito, dove accanto ai giorni si stampa la scadenza dichiarata:
+     * la' un ritardo senza la sua data si contraddirebbe allo stesso modo.
+     */
+    private static function giorniDiRitardo(EurekaPartitaAperta $partita): ?int
+    {
+        $scadenza = PosizioneAperta::scadenzaEffettiva($partita);
+
+        if ($scadenza === null || $scadenza->isFuture()) {
+            return null;
+        }
+
+        return (int) $scadenza->diffInDays(now());
     }
 
     /** @return Collection<int, EurekaPartitaAperta> */
@@ -236,15 +292,21 @@ class DettaglioScaduto extends Page implements HasTable
                     // mostra il placeholder al suo posto: i due casi che
                     // proprio in questa colonna andavano spiegati — la nota
                     // di credito e la partita senza scadenza — sono
-                    // esattamente quelli in cui giorniDiRitardo() torna
-                    // null, quindi le loro celle restavano vuote e le due
+                    // esattamente quelli in cui il ritardo non c'e',
+                    // quindi le loro celle restavano vuote e le due
                     // diciture non comparivano mai.
                     ->getStateUsing(function (EurekaPartitaAperta $record): string {
+                        // Le due voci ad avere si nominano per quello che
+                        // sono, come nel sottotitolo: la Strana Coppia ha
+                        // una nota di credito da 55,39 e due incassi da
+                        // 195,84 e 257,91, e chiamare "nota di credito"
+                        // anche quei due manda a cercare in Eureka due
+                        // documenti che non esistono.
                         if ((float) $record->saldo < 0) {
-                            return 'nota di credito';
+                            return filled($record->numero_fattura) ? 'nota di credito' : 'incasso non imputato';
                         }
 
-                        $giorni = $record->giorniDiRitardo();
+                        $giorni = self::giorniDiRitardo($record);
 
                         return $giorni === null ? 'senza scadenza' : "{$giorni} giorni";
                     })
@@ -255,12 +317,12 @@ class DettaglioScaduto extends Page implements HasTable
                         }
 
                         return match (true) {
-                            // Senza data di scadenza non si sa se e' in
-                            // ritardo: grigio, non verde — non e' una buona
-                            // notizia, e' un dato che manca.
-                            $record->giorniDiRitardo() === null => 'gray',
-                            $record->giorniDiRitardo() > 180 => 'danger',
-                            $record->giorniDiRitardo() > 60 => 'warning',
+                            // Una partita senza nessuna delle due date e'
+                            // un dato che manca, non una buona notizia:
+                            // grigio, non verde.
+                            self::giorniDiRitardo($record) === null => 'gray',
+                            self::giorniDiRitardo($record) > 180 => 'danger',
+                            self::giorniDiRitardo($record) > 60 => 'warning',
                             default => 'info',
                         };
                     }),

@@ -4,11 +4,10 @@ namespace App\Filament\Widgets\Contabilita;
 
 use App\Models\EurekaPartitaAperta;
 use App\Models\EurekaSaldoAnagrafica;
+use App\Support\Scaduto\PosizioneAperta;
 use Filament\Facades\Filament;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 
 /**
  * Il riquadro in testa alle partite aperte, per chi deve incassare.
@@ -74,12 +73,14 @@ class ScadutoOverviewWidget extends StatsOverviewWidget
     }
 
     /**
-     * @param  Collection<int, EurekaPartitaAperta>  $crediti
+     * Che cosa c'e' dentro la voce "Crediti al cliente": la distinzione fra
+     * nota di credito e incasso non imputato la fa PosizioneAperta, la
+     * stessa che la usa nel sottotitolo del dettaglio cliente.
      */
-    private function vociACredito(Collection $crediti): string
+    private function vociACredito(PosizioneAperta $posizione): string
     {
-        $note = $crediti->filter(fn (EurekaPartitaAperta $p) => filled($p->numero_fattura))->count();
-        $incassi = $crediti->count() - $note;
+        $note = $posizione->contaNoteDiCredito();
+        $incassi = $posizione->contaIncassiNonImputati();
 
         $parti = [];
 
@@ -103,34 +104,31 @@ class ScadutoOverviewWidget extends StatsOverviewWidget
             ->where('tipo', EurekaPartitaAperta::TIPO_CLIENTE)
             ->get(['saldo', 'data_fattura', 'data_scadenza', 'anno', 'numero_fattura']);
 
-        $oggi = Carbon::today();
-        $daIncassare = $partite->filter(fn (EurekaPartitaAperta $p) => (float) $p->saldo > 0);
-        $crediti = $partite->filter(fn (EurekaPartitaAperta $p) => (float) $p->saldo < 0);
-
-        // La scadenza di un riporto di apertura e' la sua data: il saldo e'
-        // stato riportato quel giorno e da quel giorno e' dovuto. Vedi
-        // ScadutoClienti::SCADENZA_EFFETTIVA, che fa lo stesso in SQL.
-        $scadenza = fn (EurekaPartitaAperta $p) => $p->data_scadenza ?? $p->data_fattura;
-
-        $scadutoOltre = fn (int $giorni) => $daIncassare
-            ->filter(fn (EurekaPartitaAperta $p) => $scadenza($p) !== null
-                && $scadenza($p)->lt($oggi->copy()->subDays($giorni)))
-            ->sum('saldo');
+        // Quando una partita sia scaduta, e che cosa distingua una nota di
+        // credito da un incasso non imputato, lo dice PosizioneAperta: le
+        // stesse regole dell'elenco e del dettaglio cliente. Qui erano
+        // riscritte a mano, ed e' cosi' che le tre schermate avevano
+        // cominciato a dire numeri diversi sullo stesso cliente.
+        $posizione = PosizioneAperta::per($partite);
 
         // Il segno si conserva: un totale negativo dev'essere leggibile come
         // tale, e dov'e' sempre negativo per costruzione (i crediti) e' la
         // chiamata a passare il valore assoluto.
         $euro = fn (float $v) => '€ '.number_format($v, 2, ',', '.');
 
-        $primoAnno = (int) $daIncassare->min('anno') ?: null;
-        $totale = (float) $daIncassare->sum('saldo');
-        $scaduto = (float) $scadutoOltre(0);
-        $vecchio = (float) $scadutoOltre(90);
+        $primoAnno = $posizione->primoAnnoADebito();
+        $totale = $posizione->daIncassare();
+
+        // Il LORDO di cio' che e' scaduto, non il netto del dettaglio: qui
+        // debiti e crediti non si compensano di proposito (vedi il commento
+        // di classe), e i crediti hanno una voce tutta loro.
+        $scaduto = $posizione->scadutoOltre(0);
+        $vecchio = $posizione->scadutoOltre(90);
 
         // Il saldo che il gestionale mostra per i clienti: TUTTE le partite,
         // riporti di apertura compresi e note di credito gia' sottratte.
-        $saldo = (float) $partite->sum('saldo');
-        $riporti = (float) $partite->reject(fn (EurekaPartitaAperta $p) => filled($p->numero_fattura))->sum('saldo');
+        $saldo = $posizione->saldo();
+        $riporti = $posizione->riportiDiApertura();
 
         // Eureka dichiara anche un saldo per anagrafica, che scarichiamo
         // insieme alle partite. Se i due numeri non tornano lo dice il
@@ -161,7 +159,7 @@ class ScadutoOverviewWidget extends StatsOverviewWidget
                 // "Partite" e non "fatture": qui dentro ci sono anche i
                 // riporti di apertura, che una fattura da citare non ce
                 // l'hanno.
-                ->description($daIncassare->count().' partite aperte'.($primoAnno ? " dal {$primoAnno}" : '')
+                ->description($posizione->contaDaIncassare().' partite aperte'.($primoAnno ? " dal {$primoAnno}" : '')
                     .($riporti > 0.0 ? ', riporti compresi' : ''))
                 ->color('gray'),
 
@@ -177,14 +175,14 @@ class ScadutoOverviewWidget extends StatsOverviewWidget
                 ->description('il ritardo su cui intervenire per primo')
                 ->color('danger'),
 
-            Stat::make('Crediti al cliente', $euro(abs((float) $crediti->sum('saldo'))))
+            Stat::make('Crediti al cliente', $euro(abs($posizione->noteDiCredito() + $posizione->incassiNonImputati())))
                 // Da quando entrano anche le partite senza numero, qui
                 // dentro ci sono due cose che si chiudono in modo diverso:
                 // una nota di credito si compensa, un incasso non imputato
                 // si abbina alla sua fattura in Eureka. Dirle entrambe
                 // "note di credito" manderebbe a cercare documenti che non
                 // esistono.
-                ->description($this->vociACredito($crediti))
+                ->description($this->vociACredito($posizione))
                 ->color('info'),
         ];
     }
