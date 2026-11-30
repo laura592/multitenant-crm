@@ -7,8 +7,11 @@ use App\Filament\Resources\LetturaCasettaResource\Pages;
 use App\Models\LetturaCasetta;
 use App\Models\MachineUnit;
 use App\Models\User;
+use App\Support\Casette\RendicontoCasettePdf;
 use App\Support\DisplayName;
+use App\Support\OutsideLivewireRender;
 use Closure;
+use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
@@ -330,11 +333,37 @@ class LetturaCasettaResource extends Resource
                     ->query(fn (Builder $query) => $query->where('sostituzione_filtro', true)),
             ])
             ->headerActions([
-                // Il rendiconto che va al Comune: un foglio per casetta, con
-                // le differenze di periodo al posto dei contatori progressivi.
+                // Il rendiconto che va al Comune, su carta: una pagina per
+                // casetta, carta intestata, pronto da allegare o da mettere
+                // in un fascicolo. E' il formato giusto perche' il Comune
+                // non ci fa i conti sopra, lo archivia (Laura, 30/11/2026).
+                Tables\Actions\Action::make('rendiconto_pdf')
+                    ->label('Rendiconto PDF')
+                    ->icon('heroicon-o-document-arrow-down')
+                    ->action(function ($livewire) {
+                        $letture = $livewire->getFilteredSortedTableQuery()
+                            ->with(['machineUnit', 'customer', 'rilevataDa'])
+                            ->get();
+
+                        // OutsideLivewireRender: senza, il PDF si porta
+                        // dentro i commenti <!--[if BLOCK]--> che Livewire
+                        // infila attorno a ogni @if, e si vedono stampati.
+                        $pdf = OutsideLivewireRender::run(
+                            fn () => RendicontoCasettePdf::per($letture, Filament::getTenant()),
+                        );
+
+                        return response()->streamDownload(
+                            fn () => print $pdf->output(),
+                            'rendiconto-casette-'.now()->format('Y-m-d').'.pdf',
+                        );
+                    }),
+
+                // Resta per chi i conti se li vuole rifare: il PDF si legge,
+                // il foglio si ricalcola.
                 Tables\Actions\Action::make('esporta')
                     ->label('Rendiconto Excel')
                     ->icon('heroicon-o-table-cells')
+                    ->color('gray')
                     ->action(fn ($livewire) => Excel::download(
                         new LettureCasetteExport(
                             $livewire->getFilteredSortedTableQuery()
