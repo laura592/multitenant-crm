@@ -74,38 +74,37 @@
         </div>
 
         <table class="rend">
+            {{-- Testata su UNA riga sola. Con rowspan+colspan su due
+                 livelli dompdf perde tutte le colonne tranne la prima: il
+                 raggruppamento "Acqua / Incasso / Val. Vendite" si vede
+                 bene a schermo e sparisce sulla carta, che e' l'unico
+                 posto dove questo foglio vive. --}}
+            <colgroup>
+                <col style="width:9%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:4.5%">
+                <col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:8%">
+                <col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:9%">
+            </colgroup>
             <thead>
                 <tr>
-                    <th rowspan="2" style="width:7%;">Data</th>
-                    <th colspan="4" class="gruppo">Interventi</th>
-                    <th colspan="2" class="gruppo">Acqua ({{ $u }})</th>
-                    <th colspan="2" class="gruppo">Incasso</th>
-                    <th colspan="2" class="gruppo">Val. Vendite</th>
-                    <th rowspan="2" style="width:6%;">Scarto</th>
-                    <th rowspan="2" style="width:9%;">Tecnico</th>
-                </tr>
-                <tr>
-                    <th style="width:5%;">Pulizia</th>
-                    <th style="width:5%;">Sanif.</th>
-                    <th style="width:5%;">CO₂</th>
-                    <th style="width:5%;">Filtro</th>
-                    <th style="width:8%;">Contatore</th>
-                    <th style="width:8%;">Del periodo</th>
-                    <th style="width:8%;">Totale</th>
-                    <th style="width:8%;">Del periodo</th>
-                    <th style="width:8%;">Totale</th>
-                    <th style="width:8%;">Del periodo</th>
+                    <th>Data</th>
+                    <th>Pulizia</th>
+                    <th>Sanif.</th>
+                    <th>CO₂</th>
+                    <th>Filtro</th>
+                    <th>Contatore<br>{{ $u }}</th>
+                    <th>Erogato<br>del periodo</th>
+                    <th>Incasso<br>totale</th>
+                    <th>Incasso<br>del periodo</th>
+                    <th>Val. Vendite<br>totale</th>
+                    <th>Val. Vendite<br>del periodo</th>
+                    <th>Scarto</th>
+                    <th>Tecnico</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach($letture as $i => $l)
                     <tr @class(['pari' => $i % 2 === 1])>
-                        <td class="data">
-                            {{ $l->data->format('d/m/Y') }}
-                            @if($l->note)
-                                <div class="nota">{{ $l->note }}</div>
-                            @endif
-                        </td>
+                        <td class="data">{{ $l->data->format('d/m/Y') }}</td>
                         <td class="centro">{!! $l->controllo_pulizia ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
                         <td class="centro">{!! $l->sanificazione ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
                         <td class="centro">{!! $l->ricarica_co2 ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
@@ -119,6 +118,13 @@
                         <td class="destra">{!! $num($l->scarto()) !!}</td>
                         <td>{{ \App\Support\DisplayName::titleCase($l->rilevataDa?->name) ?: '—' }}</td>
                     </tr>
+                    @if($l->note)
+                        {{-- La nota su una riga sua: dentro la cella della data
+                             allargava la colonna e stringeva i numeri. --}}
+                        <tr @class(['pari' => $i % 2 === 1])>
+                            <td colspan="13" class="nota">{{ $l->data->format('d/m') }} — {{ $l->note }}</td>
+                        </tr>
+                    @endif
                 @endforeach
 
                 {{-- Si sommano SOLO le differenze: la somma di una colonna di
