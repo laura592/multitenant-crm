@@ -489,13 +489,20 @@ class QuoteResource extends Resource
                         ->options(fn () => PaymentMethod::query()->where('is_active', true)->pluck('name', 'slug'))
                         ->live()
                         ->extraAttributes(['data-tour' => 'quotes-field-payment']),
+                    // Obbligatori, non solo visibili: scegliere "noleggio
+                    // operativo" e lasciare il canone vuoto non e' una
+                    // mezza compilazione, e' un preventivo che al cliente
+                    // mostra il prezzo d'acquisto invece del canone (vedi
+                    // Quote::canoneNoleggioMancante).
                     MoneyInput::make('rental_monthly_fee')
                         ->label('Canone mensile noleggio (€)')
+                        ->required(fn (Get $get) => $get('payment_method') === 'noleggio-operativo')
                         ->visible(fn (Get $get) => $get('payment_method') === 'noleggio-operativo'),
                     Forms\Components\TextInput::make('rental_months')
                         ->label('Durata (mesi)')
                         ->numeric()
                         ->default(60)
+                        ->required(fn (Get $get) => $get('payment_method') === 'noleggio-operativo')
                         ->visible(fn (Get $get) => $get('payment_method') === 'noleggio-operativo'),
                     Forms\Components\TextInput::make('discount')
                         ->label('Sconto generale (%)')
@@ -573,15 +580,22 @@ class QuoteResource extends Resource
                                         ->options(fn () => PaymentMethod::query()->where('is_active', true)->pluck('name', 'slug'))
                                         ->live()
                                         ->columnSpan(['default' => 1, 'lg' => 4]),
+                                    // Obbligatori anche in modifica: i tre
+                                    // preventivi partiti senza canone erano
+                                    // gia' salvati, e qui si riapre proprio
+                                    // per sistemarli (vedi il ramo "crea"
+                                    // sopra e Quote::canoneNoleggioMancante).
                                     MoneyInput::make('rental_monthly_fee')
                                         ->label('Canone mensile noleggio (€)')
                                         ->columnSpan(['default' => 1, 'lg' => 4])
+                                        ->required(fn (Get $get) => $get('payment_method') === 'noleggio-operativo')
                                         ->visible(fn (Get $get) => $get('payment_method') === 'noleggio-operativo'),
                                     Forms\Components\TextInput::make('rental_months')
                                         ->label('Durata (mesi)')
                                         ->numeric()
                                         ->default(60)
                                         ->columnSpan(['default' => 1, 'lg' => 4])
+                                        ->required(fn (Get $get) => $get('payment_method') === 'noleggio-operativo')
                                         ->visible(fn (Get $get) => $get('payment_method') === 'noleggio-operativo'),
                                     Forms\Components\TextInput::make('discount')
                                         ->label('Sconto generale (%)')
@@ -897,14 +911,33 @@ class QuoteResource extends Resource
             $record->update(['quote_group_id' => $group->id]);
         }
 
+        // La regola di un'alternativa: cambia la CONFIGURAZIONE (le macchine,
+        // le opzioni, le quantita'), non le CONDIZIONI COMMERCIALI. Sconti,
+        // metodo di pagamento, canone e durata del noleggio, chi paga e la
+        // richiesta d'origine sono gli stessi: sono quello che il venditore
+        // ha concordato col cliente, e il cliente deve poter confrontare due
+        // configurazioni a parita' di condizioni.
+        // Copiarne solo una parte faceva nascere il duplicato piu' caro
+        // dell'originale senza che nessuno l'avesse deciso: in OFF-2026-0017
+        // PRV-2026-0078 ha sconto extra 15% e il suo gemello PRV-2026-0079
+        // 0%, stessa offerta e stesso cliente. Lo stesso valeva per il
+        // canone: l'alternativa di un noleggio nasceva senza canone e
+        // mostrava al cliente il prezzo d'acquisto.
+        // Fuori restano solo le note, di proposito: lo dice la modale, perche'
+        // raccontano la configurazione precedente e andrebbero riscritte.
         $new = Quote::create([
             'tenant_id' => $record->tenant_id,
             'quote_group_id' => $group->id,
             'customer_id' => $record->customer_id,
+            'billing_customer_id' => $record->billing_customer_id,
+            'information_request_id' => $record->information_request_id,
             'date' => now(),
             'status' => 'bozza',
             'discount' => $record->discount,
+            'extra_discount' => $record->extra_discount,
             'payment_method' => $record->payment_method,
+            'rental_monthly_fee' => $record->rental_monthly_fee,
+            'rental_months' => $record->rental_months,
         ]);
 
         foreach ($record->baseQuoteProducts as $baseLine) {
@@ -914,6 +947,13 @@ class QuoteResource extends Resource
                 'price' => $baseLine->price,
                 'discount' => $baseLine->discount,
                 'tax' => $baseLine->tax,
+                // Il contratto d'assistenza sta sulla riga, non sulla
+                // testata: senza questa copia l'alternativa perdeva il
+                // "full"/"base" scelto sulla macchina e l'offerta partiva
+                // senza il fac-simile di contratto allegato. (getAttribute
+                // perche' la relazione non porta il tipo e per l'analisi
+                // statica qui c'e' un Model generico.)
+                'contratto_assistenza' => $baseLine->getAttribute('contratto_assistenza'),
             ]);
 
             foreach ($baseLine->options as $option) {
@@ -924,6 +964,7 @@ class QuoteResource extends Resource
                     'price' => $option->price,
                     'discount' => $option->discount,
                     'tax' => $option->tax,
+                    'contratto_assistenza' => $option->getAttribute('contratto_assistenza'),
                 ]);
             }
         }
@@ -1074,6 +1115,22 @@ class QuoteResource extends Resource
 
     public static function sendQuoteEmail(Quote $record, array $data): void
     {
+        // Rete sotto all'obbligatorieta' nel form: i tre preventivi a
+        // noleggio senza canone erano stati salvati quando il campo era solo
+        // ->visible(), e uno e' partito al cliente col prezzo d'acquisto in
+        // chiaro. Un preventivo gia' in archivio puo' ancora arrivare qui
+        // senza passare dal form, quindi il controllo va anche sull'invio.
+        if ($record->canoneNoleggioMancante()) {
+            Notification::make()
+                ->title('Invio bloccato: manca il canone')
+                ->body("Il preventivo {$record->number} e' a noleggio operativo ma non ha un canone mensile: al cliente arriverebbe il prezzo d'acquisto. Compila canone e durata, poi rimanda.")
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
         $pdf = static::buildPdf($record);
         $offertaCaffe = OffertaCaffeFields::daAllegare($data);
 

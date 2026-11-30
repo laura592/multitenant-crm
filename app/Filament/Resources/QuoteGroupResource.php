@@ -847,6 +847,32 @@ class QuoteGroupResource extends Resource
             return;
         }
 
+        // Stessa rete di QuoteResource::sendQuoteEmail, ma qui conta doppio:
+        // in un'offerta con piu' alternative la scheda senza canone stampa
+        // il totale d'acquisto accanto a una che parla di "x al mese", e le
+        // due diventano incomparabili proprio nel momento in cui il cliente
+        // deve scegliere. Si blocca tutta l'offerta, non la singola scheda:
+        // mandarne meta' sarebbe peggio.
+        $senzaCanone = [];
+
+        foreach ($quotes as $quote) {
+            if ($quote instanceof Quote && $quote->canoneNoleggioMancante()) {
+                $senzaCanone[] = (string) $quote->number;
+            }
+        }
+
+        if ($senzaCanone !== []) {
+            Notification::make()
+                ->title('Invio bloccato: manca il canone')
+                ->body('A noleggio operativo ma senza canone mensile: '.implode(', ', $senzaCanone)
+                    .". Al cliente arriverebbe il prezzo d'acquisto. Compila canone e durata, poi rimanda l'offerta.")
+                ->danger()
+                ->persistent()
+                ->send();
+
+            return;
+        }
+
         $email = $record->emails()->create([
             'user_id' => Auth::id(),
             'recipient_email' => $data['recipient_email'],

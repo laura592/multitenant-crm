@@ -235,6 +235,25 @@ class Quote extends Model
         return $limite->toDateString();
     }
 
+    /**
+     * Noleggio operativo annunciato ma canone non compilato: il preventivo
+     * non e' mostrabile al cliente.
+     *
+     * La pagina pubblica (resources/views/client/quote.blade.php) decide fra
+     * "x al mese" e il totale guardando il canone: se e' NULL ripiega sul
+     * totale, e al cliente a cui avevamo proposto un noleggio arriva la
+     * richiesta del prezzo d'acquisto. E' successo davvero su PRV-2026-0044
+     * (mail partita: 18.163,06 € al posto dei 301,03 €/mese che il venditore
+     * aveva scritto nelle note) e su PRV-2026-0045;
+     * in un'offerta con piu' alternative il danno e' doppio, perche' una
+     * scheda parla di canoni e quella accanto di un prezzo pieno.
+     */
+    public function canoneNoleggioMancante(): bool
+    {
+        return $this->payment_method === 'noleggio-operativo'
+            && ! ((float) $this->rental_monthly_fee > 0);
+    }
+
     /** Se il preventivo contiene articoli a listino Franke. */
     public function haArticoliFranke(): bool
     {
