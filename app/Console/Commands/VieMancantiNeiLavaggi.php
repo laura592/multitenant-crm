@@ -8,6 +8,7 @@ use App\Models\MachineUnit;
 use App\Models\MaintenanceSchedule;
 use App\Models\Tenant;
 use App\Support\DisplayName;
+use App\Support\Lavaggi\DoppioniDiRapportino;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -35,9 +36,25 @@ use Illuminate\Support\Facades\DB;
  * (ULTVIA) conta le vie in più di tutta la scheda, non di un impianto. La
  * formula 2+ULTVIA indovina il 49% dei lavaggi già valorizzati, e su
  * Campeggio Europa arriva a 16 vie per un impianto d'acqua. Scartate anche
- * le vie scritte nell'articolo a catalogo della macchina ("IMPIANTO ALLA
- * SPINA 4 VIE": 57%, perché è il totale dell'impianto e non la quota della
- * singola bevanda) e lo storico del cliente invece dell'impianto (77%).
+ * le vie scritte nell'articolo a catalogo della macchina ("SPINA 4 VIE":
+ * 57%, perché è il totale dell'impianto e non la quota della singola
+ * bevanda) e lo storico del cliente invece dell'impianto (77%).
+ *
+ * Altre due misurate e scartate il 30/11/2026, partendo dai 62 rimasti:
+ *
+ * - prendere l'impianto dal rapportino quando il lavaggio non ce l'ha.
+ *   Sembra il filone buono e non rende niente: dei 21 lavaggi senza
+ *   impianto, 17 hanno un rapportino e solo 3 di quei rapportini hanno una
+ *   macchina (uno è un macinino Mazzer). E comunque non basterebbe: lo
+ *   storico ha bisogno della bevanda, che sta sul piano, e nessuno di quei
+ *   21 ha un piano. Collegare la macchina da sola non sposta un lavaggio;
+ * - le vie dell'articolo a catalogo, ma solo quando l'impianto ha un unico
+ *   piano per un'unica bevanda (così il totale dell'impianto È la quota
+ *   della bevanda). Il vincolo alza la precisione dal 57% al 71% su 21
+ *   prove: sempre sotto il 91% della descrizione, e si attiverebbe su un
+ *   lavaggio solo dei 62. Non vale il rischio. I 43 "primo lavaggio" sono
+ *   per 41/43 impianti d'acqua, e nessuna macchina con un piano di lavaggio
+ *   ha un articolo con le vie scritte dentro: quella strada lì è vuota.
  */
 class VieMancantiNeiLavaggi extends Command
 {
@@ -67,12 +84,22 @@ class VieMancantiNeiLavaggi extends Command
      */
     private array $lavaggiPerVisita = [];
 
+    /**
+     * Gli id dei lavaggi che sono una riga in piu' di un lavaggio gia'
+     * registrato. Non hanno vie da ritrovare: hanno una riga gemella che le
+     * ha gia' (vedi percheNiente()).
+     *
+     * @var array<string, true>
+     */
+    private array $doppioni = [];
+
     public function handle(): int
     {
         $tenant = Tenant::query()->where('slug', $this->option('tenant'))->firstOrFail();
 
         $this->storicoVie = $this->leggiStoricoVie($tenant);
         $this->lavaggiPerVisita = $this->contaLavaggiPerVisita($tenant);
+        $this->doppioni = array_fill_keys(DoppioniDiRapportino::ids($tenant->id)->all(), true);
 
         $lavaggi = Lavaggio::query()
             ->withoutGlobalScopes()
@@ -134,6 +161,12 @@ class VieMancantiNeiLavaggi extends Command
 
         foreach (collect($senzaFonte)->countBy(fn (Lavaggio $l) => $this->percheNiente($l))->sortDesc() as $motivo => $quanti) {
             $this->line(sprintf('  %-34s %d', $motivo, $quanti));
+        }
+
+        // I doppioni non si valorizzano, si togliono: senza questa riga chi
+        // legge va a cercare le vie di un lavaggio che e' gia' registrato.
+        if (collect($senzaFonte)->contains(fn (Lavaggio $l) => isset($this->doppioni[$l->id]))) {
+            $this->line('  I doppioni li toglie «php artisan lavaggi:pulisci-doppi» (mostra prima, cancella con --esegui).');
         }
 
         if ($this->option('dry-run')) {
@@ -259,9 +292,20 @@ class VieMancantiNeiLavaggi extends Command
      * Perché questo lavaggio resta a mano. Non è decorazione: dice a chi lo
      * apre se manca un collegamento da sistemare (impianto o bevanda) o se
      * davvero non c'è niente da leggere fuori dal rapportino di carta.
+     *
+     * Il doppione va detto per primo, e prima di "nessun impianto collegato"
+     * (30/11/2026). Quella voce da sola è una pista falsa: diceva 21, e di
+     * quei 21 dodici erano la stessa visita contata due volte, con la riga
+     * buona lì accanto che le vie ce l'aveva già. Chi legge il controllo
+     * cercava un impianto da collegare dove invece c'era una riga da
+     * togliere — e scriverci le vie sopra avrebbe fatturato due lavaggi.
      */
     private function percheNiente(Lavaggio $lavaggio): string
     {
+        if (isset($this->doppioni[$lavaggio->id])) {
+            return 'doppione, la riga buona c\'e\' gia\'';
+        }
+
         if (! ($lavaggio->machine_unit_id ?: $this->piano($lavaggio)?->machine_unit_id)) {
             return 'nessun impianto collegato';
         }
