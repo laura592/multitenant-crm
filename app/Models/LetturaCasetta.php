@@ -210,12 +210,47 @@ class LetturaCasetta extends Model
 
     public function incassoPeriodo(): ?float
     {
-        return $this->differenzaCon('incasso_totale');
+        return $this->contatoreMensile('incasso_totale');
     }
 
     public function vendutoPeriodo(): ?float
     {
-        return $this->differenzaCon('valore_vendite');
+        return $this->contatoreMensile('valore_vendite');
+    }
+
+    /**
+     * Incasso e valore vendite NON sono progressivi: la macchina li azzera
+     * alla fine di ogni mese (Laura, 30/11/2026). Il contatore dell'acqua
+     * invece corre sempre, e per quello vale differenzaCon().
+     *
+     * Quindi la prima lettura di un mese non e' una differenza: e' gia' il
+     * totale di quel che la casetta ha incassato dal primo del mese a
+     * quel giorno. Trattarla come le altre faceva sparire quei soldi dal
+     * rendiconto. Su Casale sul Sile a novembre: 198,90 letti il 09/11,
+     * poi +120,95 il 16 e +179,90 il 27. Sommando solo le differenze
+     * uscivano 300,85, mentre il mese ne aveva fatti 499,75 — cioe'
+     * esattamente i 198,90 del 9 che il riepilogo buttava via.
+     *
+     * La somma delle righe cosi' calcolate torna sempre all'ultima lettura
+     * del mese, che e' il numero che il Comune si aspetta.
+     */
+    private function contatoreMensile(string $colonna): ?float
+    {
+        if ($this->{$colonna} === null) {
+            return null;
+        }
+
+        /** @var self|null $precedente */
+        $precedente = $this->precedentiQuery()?->whereNotNull($colonna)->first();
+
+        // Nessuna lettura prima, o l'ultima sta in un altro mese: in mezzo
+        // c'e' stato l'azzeramento, quindi il numero sul display vale per
+        // intero e non si sottrae niente.
+        if ($precedente === null || ! $precedente->data->isSameMonth($this->data)) {
+            return round((float) $this->{$colonna}, 2);
+        }
+
+        return round((float) $this->{$colonna} - (float) $precedente->{$colonna}, 2);
     }
 
     /**
