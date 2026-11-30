@@ -2,8 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Customer;
 use App\Models\MachineUnit;
 use App\Models\MaintenanceSchedule;
+use App\Models\ServiceReport;
 use App\Models\Tenant;
 use App\Support\DisplayName;
 use Illuminate\Console\Command;
@@ -95,7 +97,11 @@ class DividiImpianto extends Command
             ->get()
             ->keyBy('beverage_type');
 
-        $this->line('Cliente: '.DisplayName::titleCase($vecchia->currentCustomer?->company_name));
+        // instanceof Customer e non il solo ?->: MachineUnit::currentCustomer()
+        // e' dichiarata senza generics, quindi da qui arriverebbe come Model
+        // generico e un refuso sul nome del campo non lo vedrebbe nessuno.
+        $cliente = $vecchia->currentCustomer;
+        $this->line('Cliente: '.DisplayName::titleCase($cliente instanceof Customer ? $cliente->company_name : null));
         $this->newLine();
 
         $righe = [];
@@ -121,7 +127,7 @@ class DividiImpianto extends Command
         $this->line('  Esistente: '.$matricolaEsistente
             .($matricolaEsistente !== $vecchia->serial_number ? ' (era '.$vecchia->serial_number.')' : '')
             .' — '.mb_substr((string) $vecchia->model_name, 0, 50));
-        $rapportini = \App\Models\ServiceReport::query()->withoutGlobalScopes()
+        $rapportini = ServiceReport::query()->withoutGlobalScopes()
             ->where('machine_unit_id', $vecchia->id)->count();
         $this->line('             tiene i suoi '.$rapportini.' rapportini e lo storico');
         $this->line('  Nuovo:     '.$matricolaNuova.' — '.$nome);
@@ -167,6 +173,14 @@ class DividiImpianto extends Command
                     // locale, si lavano insieme.
                     'frequency' => $modello?->frequency,
                     'frequency_days' => $modello?->frequency_days,
+                    // E con la cadenza anche la prossima scadenza
+                    // (30/11/2026). I lavaggi vecchi restano appesi al piano
+                    // gemello, quindi qui non c'e' nessuno storico da cui
+                    // ricalcolarla: senza questa riga il piano nuovo nasceva
+                    // senza data e non compariva in nessun promemoria fino al
+                    // primo lavaggio registrato sopra — cioe' finche'
+                    // qualcuno non se ne ricordava da solo.
+                    'next_due_date' => $modello?->next_due_date,
                 ]);
             }
 

@@ -44,6 +44,26 @@ class MaintenanceSchedule extends Model
         self::BEVERAGE_BIRRA => 30,
     ];
 
+    /**
+     * Gli impianti per cui un piano senza cadenza e' un piano incompleto, non
+     * un piano "a chiamata" (30/11/2026).
+     *
+     * Non e' la stessa cosa di STANDARD_FREQUENCY_DAYS: l'acqua sta qui ma
+     * non la' perche' una cadenza DEVE averla — e' una sanificazione, la
+     * salta nessuno — ma non esiste un valore standard da proporre (sui venti
+     * piani acqua a sistema si trovano 60, 120 e 360 giorni, deciso locale
+     * per locale). Quindi va chiesta a una persona, non indovinata.
+     *
+     * Vino, bibite, selz e spritz restano fuori: li' il lavaggio e' davvero a
+     * chiamata (vedi docs/regole-di-business.md §4), e segnalarli vorrebbe
+     * dire mettere in elenco decine di piani corretti, con dentro nascosti
+     * quelli che un problema ce l'hanno davvero.
+     */
+    public const BEVANDE_CON_CADENZA = [
+        self::BEVERAGE_ACQUA,
+        self::BEVERAGE_BIRRA,
+    ];
+
     protected $fillable = [
         'tenant_id',
         'customer_id',
@@ -79,6 +99,55 @@ class MaintenanceSchedule extends Model
     ];
 
     /**
+     * Quanti mesi dura la frequenza di una manutenzione, null se il piano non
+     * ne dichiara una. Null non vuol dire "un mese": vuol dire che la
+     * prossima scadenza non si puo' calcolare (vedi markServiced()).
+     */
+    public static function mesiDellaFrequenza(?string $frequenza): ?int
+    {
+        return $frequenza === null ? null : (self::FREQUENCY_MONTHS[$frequenza] ?? null);
+    }
+
+    protected static function booted(): void
+    {
+        /**
+         * Quando la cadenza arriva su un piano che non ce l'aveva, la
+         * prossima scadenza si calcola subito (30/11/2026).
+         *
+         * Finora next_due_date la scriveva solo il salvataggio di un
+         * lavaggio o di un rapportino (vedi Lavaggio::booted() e
+         * ServiceReport::syncMaintenanceSchedule()): mettere la cadenza su un
+         * piano che ne era rimasto senza non ricalcolava niente, e il piano
+         * restava fuori dal digest del lunedi' fino al lavaggio successivo —
+         * cioe' per tutto il tempo in cui era in ritardo, che e' esattamente
+         * quando serviva vederlo. Succedeva anche ai piani creati da codice
+         * con la cadenza ereditata (impianti:dividi) e alla bulk action
+         * "Applica cadenza standard", che per questo si ricalcolava a mano.
+         *
+         * Solo quando la data e' VUOTA: "ultimo lavaggio + cadenza" e' la
+         * regola, ma l'ufficio puo' aver fissato la prossima sanificazione in
+         * un altro giorno (il cliente chiude, il tecnico passa prima), e
+         * sovrascrivere quella data manderebbe il giro il giorno sbagliato —
+         * su manutenzioni e lavaggi che si fatturano non e' un dettaglio.
+         */
+        static::saved(function (self $piano) {
+            if ($piano->next_due_date !== null || ! $piano->wasChanged(['frequency', 'frequency_days'])) {
+                return;
+            }
+
+            // L'update dentro i due metodi rientra qui, ma al secondo giro
+            // frequency/frequency_days non risultano cambiate: si ferma.
+            if ($piano->type === self::TYPE_LAVAGGIO) {
+                $piano->recalculateLavaggioNextDue();
+
+                return;
+            }
+
+            $piano->recalculateFromServiceReports();
+        });
+    }
+
+    /**
      * In pausa per la stagione: il piano resta attivo e tiene la sua storia,
      * ma non scade e non entra nei promemoria (24/09/2026).
      *
@@ -93,6 +162,27 @@ class MaintenanceSchedule extends Model
         }
 
         return $this->in_pausa_fino_al === null || $this->in_pausa_fino_al->isFuture();
+    }
+
+    /**
+     * La cadenza di questo piano manca, invece di non servire (30/11/2026).
+     *
+     * Su un impianto vino o selz "nessuna cadenza" e' una decisione: si lava
+     * quando chiama il cliente. Su acqua e birra e' un buco, e il piano non
+     * potra' mai scadere ne' comparire in un promemoria. Il gemello in SQL
+     * di questa domanda sta in Controlli\PianiSenzaCadenza, che conta e
+     * filtra i piani in corso: qui si guarda un record solo, pausa o non
+     * pausa, perche' l'etichetta deve dire la verita' anche su un piano
+     * chiuso per la stagione.
+     */
+    public function cadenzaMancante(): bool
+    {
+        if ($this->type === self::TYPE_MANUTENZIONE) {
+            return $this->frequency === null;
+        }
+
+        return $this->frequency_days === null
+            && in_array($this->beverage_type, self::BEVANDE_CON_CADENZA, true);
     }
 
     /** I piani che oggi valgono: attivi e non in pausa. */
@@ -176,12 +266,20 @@ class MaintenanceSchedule extends Model
      */
     public function markServiced(ServiceReport $report): void
     {
-        $months = self::FREQUENCY_MONTHS[$this->frequency] ?? 1;
+        $update = ['last_service_report_id' => $report->id];
+        $months = self::mesiDellaFrequenza($this->frequency);
 
-        $this->update([
-            'last_service_report_id' => $report->id,
-            'next_due_date' => $report->intervention_date->copy()->addMonths($months),
-        ]);
+        // Senza frequenza dichiarata la scadenza non si scrive (30/11/2026).
+        // Prima si ripiegava su "un mese", cioe' su una cadenza che nessuno
+        // aveva deciso: e una data su un piano di manutenzione fa partire il
+        // giro di un tecnico e una riga da fatturare. Il piano resta senza
+        // data e lo segnala il controllo "piani senza cadenza"; l'ultimo
+        // intervento invece si registra sempre, perche' e' un fatto.
+        if ($months !== null) {
+            $update['next_due_date'] = $report->intervention_date->copy()->addMonths($months);
+        }
+
+        $this->update($update);
     }
 
     /**

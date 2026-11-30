@@ -50,6 +50,7 @@ class RegistroControlli
             self::codiciFiscaliRipetuti(),
             self::clientiSenzaDatiFiscali(),
             self::pianiScaduti(),
+            self::pianiSenzaCadenza(),
             self::macchineSenzaPiano(),
             self::rapportiniMaiInviati(),
             self::mezziScoperti(),
@@ -112,9 +113,14 @@ class RegistroControlli
      * rapportini no: le tab per anno restano, e il link deve dire
      * activeTab.
      *
+     * Pubblica perche' la usa anche il digest dei lavaggi (il bottone
+     * "Apri i piani senza cadenza" deve atterrare sulle stesse righe della
+     * scheda, non sull'elenco nudo): la forma della query string resta
+     * scritta qui, in un posto solo.
+     *
      * @param  array<string, string|int>  $altri
      */
-    private static function conFiltro(string $url, string $filtro, array $altri = []): string
+    public static function conFiltro(string $url, string $filtro, array $altri = []): string
     {
         $separatore = str_contains($url, '?') ? '&' : '?';
 
@@ -188,6 +194,23 @@ class RegistroControlli
         );
     }
 
+    private static function pianiSenzaCadenza(): Controllo
+    {
+        return new Controllo(
+            titolo: 'Piani senza cadenza, che non possono scadere',
+            spiegazione: 'Impianti acqua e birra (e manutenzioni) a cui nessuno ha detto ogni quanti giorni tornare: senza cadenza non hanno una prossima scadenza, quindi non entrano nel digest del lunedi\' ne\' fra gli scaduti. E\' il motivo per cui undici impianti acqua risultavano non sanificati da mesi senza comparire in nessun elenco. Vino, bibite, selz e spritz non ci sono: quelli vanno a chiamata ed e\' giusto che non scadano.',
+            icona: 'heroicon-o-question-mark-circle',
+            // La condizione (e il perche' delle sole acqua e birra) sta in
+            // PianiSenzaCadenza, da dove la prendono anche il filtro della
+            // tabella piani e il digest dei lavaggi.
+            conta: fn () => PianiSenzaCadenza::query()->count(),
+            url: fn () => self::conFiltro(MaintenanceScheduleResource::getUrl('index'), 'controllo_piani_senza_cadenza'),
+            visibile: fn () => self::puo('view_any_maintenance::schedule'),
+            quandoZero: 'Ogni piano che deve scadere sa ogni quanto.',
+            azione: 'Apri i piani',
+        );
+    }
+
     private static function macchineSenzaPiano(): Controllo
     {
         return new Controllo(
@@ -247,7 +270,7 @@ class RegistroControlli
     {
         return new Controllo(
             titolo: 'Lavaggi senza numero di vie',
-            spiegazione: 'Senza le vie il lavaggio non si puo\' valorizzare. Quelli ricavabili dalla descrizione, dal piano o dallo storico dello stesso impianto li sistema «php artisan lavaggi:vie-mancanti» (con --dry-run dice caso per caso da dove prende il numero); questi sono quelli rimasti, dove nemmeno lo storico e\' d\'accordo con se stesso: si leggono sul rapportino.',
+            spiegazione: 'Senza le vie il lavaggio non si puo\' valorizzare. Quelli ricavabili dalla descrizione, dal piano o dallo storico dello stesso impianto li sistema «php artisan lavaggi:vie-mancanti» (con --dry-run dice caso per caso da dove prende il numero, e in fondo come si dividono quelli rimasti). Fra i rimasti una parte non ha vie da ritrovare: sono righe doppie della stessa visita, con accanto la riga buona che le vie ce l\'ha gia\', e le toglie «php artisan lavaggi:pulisci-doppi». Gli altri sono il primo lavaggio di quell\'impianto, e quelli si leggono sul rapportino.',
             icona: 'heroicon-o-beaker',
             conta: fn () => Lavaggio::query()->whereNull('lines_washed')->count(),
             // L'unico controllo senza bottone, e resta cosi': i lavaggi non

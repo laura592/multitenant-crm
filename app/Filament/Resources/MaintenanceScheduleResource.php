@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\MachineUnit;
 use App\Models\MaintenanceSchedule;
 use App\Support\Controlli\PianiScaduti;
+use App\Support\Controlli\PianiSenzaCadenza;
 use App\Support\DisplayName;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -219,7 +220,11 @@ class MaintenanceScheduleResource extends Resource
                                 ->visible(fn (MaintenanceSchedule $record) => $record->type === MaintenanceSchedule::TYPE_MANUTENZIONE),
                             TextEntry::make('frequency_days')
                                 ->label('Cadenza')
-                                ->formatStateUsing(fn (?string $state) => $state ? "Ogni {$state} giorni" : 'A chiamata')
+                                ->state(fn (MaintenanceSchedule $record) => static::cadenzaLabel($record))
+                                ->color(fn (MaintenanceSchedule $record) => $record->cadenzaMancante() ? 'danger' : null)
+                                ->helperText(fn (MaintenanceSchedule $record) => $record->cadenzaMancante()
+                                    ? 'Senza cadenza questo piano non puo\' avere una prossima scadenza, quindi non entra nel promemoria dei lavaggi.'
+                                    : null)
                                 ->visible(fn (MaintenanceSchedule $record) => $record->type === MaintenanceSchedule::TYPE_LAVAGGIO),
                             TextEntry::make('filter_validity_days')
                                 ->label('Validita\' filtro (info)')
@@ -438,13 +443,8 @@ class MaintenanceScheduleResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('frequenza_label')->visibleFrom('md')
                     ->label('Frequenza')
-                    ->state(function (MaintenanceSchedule $record) {
-                        if ($record->type !== MaintenanceSchedule::TYPE_LAVAGGIO) {
-                            return $record->frequency ? ucfirst($record->frequency) : '—';
-                        }
-
-                        return $record->frequency_days ? "Ogni {$record->frequency_days} giorni" : 'A chiamata';
-                    }),
+                    ->state(fn (MaintenanceSchedule $record) => static::cadenzaLabel($record))
+                    ->color(fn (MaintenanceSchedule $record) => $record->cadenzaMancante() ? 'danger' : null),
                 Tables\Columns\TextColumn::make('next_due_date')
                     ->label('Prossima scadenza')
                     ->date()
@@ -470,6 +470,9 @@ class MaintenanceScheduleResource extends Resource
                 Tables\Filters\Filter::make('controllo_piani_scaduti')
                     ->label('Controllo: scaduti e non in pausa')
                     ->query(fn (Builder $query) => PianiScaduti::applica($query)),
+                Tables\Filters\Filter::make('controllo_piani_senza_cadenza')
+                    ->label('Controllo: senza cadenza, non possono scadere')
+                    ->query(fn (Builder $query) => PianiSenzaCadenza::applica($query)),
                 Tables\Filters\Filter::make('nascondi_chiusi')
                     ->label('Nascondi chiusi')
                     ->query(fn ($query) => $query->where('status', '!=', MaintenanceSchedule::STATUS_CHIUSO))
@@ -564,7 +567,17 @@ class MaintenanceScheduleResource extends Resource
                         ->icon('heroicon-o-arrow-path')
                         ->color('gray')
                         ->requiresConfirmation()
-                        ->modalDescription('Imposta la cadenza standard (birra 30 giorni, vino 90 giorni) sui piani selezionati con impianto birra o vino e ricalcola la prossima scadenza. I piani acqua o senza tipo impianto assegnato vengono ignorati.')
+                        // Scritta dalla costante, non a mano: prometteva
+                        // ancora "vino 90 giorni" dopo che il vino era
+                        // passato a chiamata (STANDARD_FREQUENCY_DAYS), e
+                        // chi selezionava i piani vino non vedeva cambiare
+                        // nulla senza capire perche'. Gli impianti acqua
+                        // restano fuori di proposito: una cadenza standard
+                        // non ce l'hanno (60, 120 e 360 giorni a sistema),
+                        // si decide locale per locale.
+                        ->modalDescription(fn () => 'Imposta la cadenza standard ('.collect(MaintenanceSchedule::STANDARD_FREQUENCY_DAYS)
+                            ->map(fn (int $giorni, string $bevanda) => mb_strtolower(static::beverageLabels()[$bevanda] ?? $bevanda).' '.$giorni.' giorni')
+                            ->implode(', ').') e ricalcola la prossima scadenza dall\'ultimo lavaggio. Gli altri impianti vanno a chiamata o hanno una cadenza da decidere a mano, e vengono ignorati.')
                         ->action(function (Collection $records) {
                             $records
                                 ->filter(fn (MaintenanceSchedule $schedule) => isset(MaintenanceSchedule::STANDARD_FREQUENCY_DAYS[$schedule->beverage_type]))
@@ -577,6 +590,29 @@ class MaintenanceScheduleResource extends Resource
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /**
+     * Come si legge la cadenza di un piano, in elenco e sulla scheda.
+     *
+     * "A chiamata" su un impianto vino e' una decisione presa; su un
+     * impianto acqua era la stessa scritta, ma li' voleva dire che nessuno
+     * aveva mai detto ogni quanto sanificare — e detta cosi' sembrava a
+     * posto. Il nome del buco lo decide MaintenanceSchedule::
+     * cadenzaMancante(), lo stesso criterio del controllo "Piani senza
+     * cadenza".
+     */
+    public static function cadenzaLabel(MaintenanceSchedule $record): string
+    {
+        if ($record->type !== MaintenanceSchedule::TYPE_LAVAGGIO) {
+            return $record->frequency ? ucfirst($record->frequency) : 'Frequenza mancante';
+        }
+
+        if ($record->frequency_days) {
+            return "Ogni {$record->frequency_days} giorni";
+        }
+
+        return $record->cadenzaMancante() ? 'Cadenza mancante' : 'A chiamata';
     }
 
     public static function statusLabels(): array
