@@ -15,10 +15,18 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Porta a catalogo la linea Mytico dal listino "GLOBAL RRP EUR Mytico
- * ENG_2026_V1.0" (valido dal 01.01.2026), com'e' gia' a catalogo la A600 o
+ * Porta a catalogo la linea Mytico dal listino "Italy RRP EUR Mytico
+ * ITA_2026_V1.0" (valido dal 01.01.2026), com'e' gia' a catalogo la A600 o
  * la Nuova A Line: famiglie, varianti base, slot di configurazione, opzioni
  * con il loro prezzo e la riga del listino con il PDF allegato.
+ *
+ * All'inizio (30/11/2026) si era usata la versione GLOBAL in inglese, l'unica
+ * che avevamo. Il 01/12 e' arrivata quella italiana e sono stati confrontati
+ * tutti e 23 i prezzi, uno per uno: sono IDENTICI, quindi il catalogo non ha
+ * dovuto cambiare niente ed e' cambiato solo il documento allegato. Vale la
+ * pena saperlo per i prossimi listini -- fra GLOBAL EUR e Italy EUR, almeno
+ * sulla Mytico, cambia la lingua e non il prezzo -- ma va ricontrollato ogni
+ * volta: quello che si allega e si manda a un cliente e' l'italiano.
  *
  * I dati NON si leggono dal PDF a runtime: sono trascritti qui riga per
  * riga, come fa FrankeAccountingHousingsSeeder per gli alloggiamenti di
@@ -37,11 +45,11 @@ class ImportaListinoMytico extends Command
         {pdf? : Il PDF del listino da archiviare (se manca si usa quello gia\' in storage)}
         {--dry-run : Elenca cosa verrebbe creato senza scrivere niente}';
 
-    protected $description = 'Importa a catalogo la linea Franke Mytico dal listino GLOBAL RRP EUR 2026 V1.0';
+    protected $description = 'Importa a catalogo la linea Franke Mytico dal listino Italy RRP EUR 2026 V1.0';
 
-    private const LISTINO_NOME = 'Franke Mytico - Global RRP EUR 2026 V1.0';
+    private const LISTINO_NOME = 'Franke Mytico - Italy RRP EUR 2026 V1.0';
 
-    private const LISTINO_FILE = 'price-lists/listini/mytico-2026-v1.pdf';
+    private const LISTINO_FILE = 'price-lists/listini/mytico-italia-2026-v1.pdf';
 
     /**
      * Il listino dichiara "Valid from: 01.01.2026" e nient'altro. La chiusura
