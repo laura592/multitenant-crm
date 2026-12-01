@@ -105,14 +105,20 @@ class ImportaListinoMytico extends Command
      *
      * @var array<string, array{label: string, min: int, max: int|null, required: bool, sort: int}>
      */
+    // Le etichette che il venditore legge nel configuratore. In italiano, e
+    // riprese da quelle gia' usate a catalogo sullo stesso slot_name
+    // ("Macinacaffe'" sta su 17 prodotti, "Accessori aggiuntivi" su 47):
+    // due nomi diversi per la stessa sezione fanno sembrare due macchine
+    // diverse due cose diverse. 'powder' non aveva ancora un'etichetta
+    // italiana da nessuna parte e prende il termine del listino Franke.
     private const SLOT = [
-        'cooling_unit' => ['label' => 'Cooling Unit', 'min' => 1, 'max' => 1, 'required' => true, 'sort' => 10],
-        'grinder' => ['label' => 'Grinder', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'powder' => ['label' => 'Powder', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'addon' => ['label' => 'Addon', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'cooling_unit' => ['label' => 'Frigo latte', 'min' => 1, 'max' => 1, 'required' => true, 'sort' => 10],
+        'grinder' => ['label' => 'Macinacaffè', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'powder' => ['label' => 'Dosatore polvere', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'addon' => ['label' => 'Accessori aggiuntivi', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
         'color' => ['label' => 'Colore/Estetica', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'license' => ['label' => 'License', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'steam' => ['label' => 'Steam', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 30],
+        'license' => ['label' => 'Connettività e pagamento', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'steam' => ['label' => 'Lancia vapore', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 30],
     ];
 
     /**
@@ -193,7 +199,7 @@ class ImportaListinoMytico extends Command
         // --- Opzioni con lo stesso prezzo su tutte e tre le linee ------------
         [
             'sku' => 'MYTICO-OPT-HOPPERS',
-            'name' => 'Contenitori per caffè in grani maggiorati (Mytico)',
+            'name' => 'Grandi contenitori di caffè in grani (Mytico)',
             'description' => '2,2 kg al posto di 1,1 kg, oppure 2x 1,1 kg al posto di 2x 0,55 kg',
             'price' => 235,
             'categoria' => self::CATEGORIA_OPZIONI,
@@ -211,7 +217,7 @@ class ImportaListinoMytico extends Command
         ],
         [
             'sku' => 'MYTICO-OPT-S3-DX',
-            'name' => 'Autosteam Pro S3 lato destro (Mytico)',
+            'name' => 'Autosteam Pro S3 destra (Mytico)',
             'description' => 'Al posto della lancia vapore S1 (destra)',
             'price' => 495,
             'categoria' => self::CATEGORIA_OPZIONI,
@@ -221,7 +227,7 @@ class ImportaListinoMytico extends Command
             // (lo dice l'elenco delle dotazioni) e infatti nella sua pagina
             // non compare fra le opzioni: va offerto solo sulle Vario.
             'sku' => 'MYTICO-OPT-CUPTRAY',
-            'name' => 'Piano scaldatazze attivo (Mytico)',
+            'name' => 'Supporto tazza riscaldato in modo attivo (Mytico)',
             'description' => 'Attivabile manualmente',
             'price' => 205,
             'categoria' => self::CATEGORIA_OPZIONI,
@@ -235,14 +241,14 @@ class ImportaListinoMytico extends Command
         ],
         [
             'sku' => 'MYTICO-OPT-REARLIGHT',
-            'name' => 'Illuminazione del pannello posteriore (Mytico)',
+            'name' => 'Retroilluminazione (Mytico)',
             'description' => '',
             'price' => 425,
             'categoria' => self::CATEGORIA_OPZIONI,
         ],
         [
             'sku' => 'MYTICO-OPT-RAL',
-            'name' => 'Pannelli laterali nel colore RAL desiderato (Mytico)',
+            'name' => 'Pannelli laterali nel colore RAL preferito (Mytico)',
             'description' => 'Al posto di uno dei 6 colori Franke',
             'price' => 1360,
             'categoria' => self::CATEGORIA_OPZIONI,
@@ -253,7 +259,7 @@ class ImportaListinoMytico extends Command
             // accounting systems" (smartSCHANK compreso) non serve a niente.
             // Lo dice il listino in testa a quella pagina.
             'sku' => 'MYTICO-OPT-CSI',
-            'name' => 'Tecnologia protocollo CSI (Mytico)',
+            'name' => 'Tecnologia di protocollo CSI (Mytico)',
             'description' => 'Inclusi 2 cavi RS232 per la comunicazione con sistemi di erogazione, registratori di cassa o con smartSCHANK assistant. Necessaria per collegare la Mytico a un sistema di conteggio.',
             'price' => 295,
             'categoria' => self::CATEGORIA_OPZIONI,
@@ -268,14 +274,14 @@ class ImportaListinoMytico extends Command
         // Franke identificati da un codice.
         [
             'sku' => '559.0748.406',
-            'name' => 'Serbatoio acqua di scarico 16l con sensore (Mytico)',
+            'name' => 'Serbatoio acqua di scarico 16 l (Mytico)',
             'description' => 'Serbatoio acqua di scarico (16 l) con sensore di livello continuo',
             'price' => 540,
             'categoria' => self::CATEGORIA_ACCESSORI,
         ],
         [
             'sku' => '559.0748.402',
-            'name' => 'Kit pompa con serbatoi d\'acqua 16l (Mytico)',
+            'name' => 'Kit pompa con serbatoi d\'acqua 16 l (Mytico)',
             'description' => 'Serbatoio esterno acqua pulita e di scarico (16 l ciascuno) con sensore di livello continuo e pompa esterna',
             'price' => 1420,
             'categoria' => self::CATEGORIA_ACCESSORI,
