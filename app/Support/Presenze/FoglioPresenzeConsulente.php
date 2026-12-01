@@ -58,6 +58,7 @@ final class FoglioPresenzeConsulente
         $foglio = $libro->getSheet(0);
 
         $foglio->setCellValue('N2', ExcelDate::PHPToExcel(Carbon::create($anno, $mese, 1)));
+        self::svuotaINomi($foglio);
 
         if ($ragioneSociale) {
             $foglio->setCellValue('V2', $ragioneSociale);
@@ -91,6 +92,28 @@ final class FoglioPresenzeConsulente
         (new Xls($libro))->save($percorso);
 
         return ['percorso' => $percorso, 'scritti' => $scritti, 'fuori' => $fuori];
+    }
+
+    /**
+     * Cancella i nomi che il modello si porta dietro.
+     *
+     * Patrizia non ha mandato un foglio in bianco: nei primi tre posti ci
+     * sono gia' scritti CAPIOTTO IGOR, GARBIN LAURA e MANENTE MANUEL. Il
+     * programma riempie i posti uno dopo l'altro partendo dal primo, quindi
+     * da quando Manuel non e' piu' dipendente il suo nome restava stampato
+     * nel terzo posto con le caselle vuote accanto — e ogni mese tornava
+     * fuori nell'Excel del consulente (Laura, 01/12/2026).
+     *
+     * Si svuotano tutti e nove: chi ci va lo decide il mese, non il modello.
+     */
+    private static function svuotaINomi(Worksheet $foglio): void
+    {
+        for ($posto = 0; $posto < self::POSTI; $posto++) {
+            $riga = self::PRIMA_RIGA + ($posto * self::RIGHE_PER_DIPENDENTE);
+
+            $foglio->setCellValue('B'.$riga, '');
+            $foglio->setCellValue('B'.($riga + 1), '');
+        }
     }
 
     /** @param  Collection<int, array<string, mixed>>  $giornate */
