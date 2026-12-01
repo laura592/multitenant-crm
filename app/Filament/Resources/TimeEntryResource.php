@@ -7,6 +7,7 @@ use App\Filament\Concerns\ScopesToOwnUserUnlessResponsabile;
 use App\Filament\Resources\TimeEntryResource\Pages;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Support\DisplayName;
 use Carbon\Carbon;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -216,6 +217,23 @@ class TimeEntryResource extends Resource
                     ->color(fn (string $state) => static::statusColors()[$state] ?? 'gray'),
             ])
             ->filters([
+                // "Fammi vedere solo Igor": con lo storico di tutti in una
+                // tabella sola si poteva fare soltanto ordinando per nome e
+                // scorrendo (Laura, 01/12/2026). In elenco ci sono anche i
+                // dipendenti che se ne sono andati, perche' le loro
+                // timbrature restano e sono quelle che si va a ricontrollare.
+                // Chi vede solo le proprie non vede il filtro: avrebbe una
+                // tendina con dentro se stesso.
+                Tables\Filters\SelectFilter::make('user_id')
+                    ->label('Dipendente')
+                    ->options(fn () => User::query()
+                        ->whereIn('id', TimeEntry::query()->select('user_id'))
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->map(fn (?string $nome): ?string => DisplayName::titleCase($nome))
+                        ->all())
+                    ->searchable()
+                    ->visible(fn () => static::vedeTuttoIlTenant(auth()->user())),
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Stato')
                     ->options(static::statusLabels()),

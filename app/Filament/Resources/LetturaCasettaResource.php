@@ -6,8 +6,9 @@ use App\Exports\LettureCasetteExport;
 use App\Filament\Resources\LetturaCasettaResource\Pages;
 use App\Models\LetturaCasetta;
 use App\Models\MachineUnit;
-use App\Models\User;
+use App\Models\Tenant;
 use App\Support\Casette\RendicontoCasettePdf;
+use App\Support\Dipendenti;
 use App\Support\DisplayName;
 use App\Support\OutsideLivewireRender;
 use Closure;
@@ -129,12 +130,7 @@ class LetturaCasettaResource extends Resource
                         }),
                     Forms\Components\Select::make('rilevata_da')
                         ->label('Chi l\'ha fatta')
-                        ->options(fn () => User::query()
-                            ->where('is_active', true)
-                            ->orderBy('name')
-                            ->pluck('name', 'id')
-                            ->map(fn (?string $nome): ?string => DisplayName::titleCase($nome))
-                            ->all())
+                        ->options(fn (Get $get) => Dipendenti::opzioni($get('rilevata_da')))
                         ->default(fn () => auth()->id())
                         ->searchable()
                         ->preload(),
@@ -349,7 +345,11 @@ class LetturaCasettaResource extends Resource
                         // dentro i commenti <!--[if BLOCK]--> che Livewire
                         // infila attorno a ogni @if, e si vedono stampati.
                         $pdf = OutsideLivewireRender::run(
-                            fn () => RendicontoCasettePdf::per($letture, Filament::getTenant()),
+                            function () use ($letture) {
+                                $tenant = Filament::getTenant();
+
+                                return RendicontoCasettePdf::per($letture, $tenant instanceof Tenant ? $tenant : null);
+                            },
                         );
 
                         return response()->streamDownload(

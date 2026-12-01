@@ -12,7 +12,7 @@ use App\Models\MachineUnit;
 use App\Models\MaintenanceSchedule;
 use App\Models\Material;
 use App\Models\ServiceReport;
-use App\Models\User;
+use App\Support\Dipendenti;
 use App\Support\DisplayName;
 use App\Support\Rapportini\LavaggioFields;
 use App\Support\TariffeIntervento;
@@ -422,7 +422,7 @@ class RapportiniAPassi extends Page
                         ->columnSpan(['default' => 1, 'md' => 3]),
                     Forms\Components\Select::make('technician_id')
                         ->label('Tecnico')
-                        ->options(fn () => User::query()->orderBy('name')->pluck('name', 'id'))
+                        ->options(fn (Get $get) => Dipendenti::opzioni($get('technician_id')))
                         ->searchable()
                         ->required(),
                     Forms\Components\DatePicker::make('intervention_date')

@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\InterventoProgrammato;
 use App\Models\MachineUnit;
 use App\Models\User;
+use App\Support\Dipendenti;
 use App\Support\DisplayName;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -119,10 +120,7 @@ class InterventoProgrammatoResource extends Resource
                         ->helperText('Lasciala vuota se basta la mattina o il pomeriggio.'),
                     Forms\Components\Select::make('technician_id')
                         ->label('Chi ci va')
-                        ->options(fn () => User::query()
-                            ->orderBy('name')
-                            ->pluck('name', 'id')
-                            ->all())
+                        ->options(fn (Get $get) => Dipendenti::opzioni($get('technician_id')))
                         ->searchable()
                         ->placeholder('Ancora da assegnare')
                         // Un tecnico puo' spuntare quello che ha fatto, non

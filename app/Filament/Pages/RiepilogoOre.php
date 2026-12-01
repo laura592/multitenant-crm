@@ -22,6 +22,7 @@ use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -173,17 +174,50 @@ class RiepilogoOre extends Page implements HasForms
         $query = User::query()->where('tenant_id', $tenant?->id);
         $user = auth()->user();
 
-        if ($user && ! TimeEntryResource::isResponsabile($user) && ! $user->hasRole('amministrazione')) {
+        if ($user && ! TimeEntryResource::vedeTuttoIlTenant($user)) {
             $query->whereKey($user->id);
         }
+
+        [$start, $end] = $this->periodo();
+
+        // Chi non e' piu' in forza esce dal riepilogo, ma SOLO dai mesi in cui
+        // non ha piu' niente: il mese in cui se n'e' andato va ancora in busta
+        // paga, e sparire da li' sarebbe un dipendente non pagato. Cosi'
+        // ottobre 2026 mostra ancora Manuel con le sue 42 timbrature e
+        // novembre no (Laura, 01/12/2026, dopo Cristina).
+        $query->where(fn (Builder $q) => $q
+            ->where('is_active', true)
+            ->orWhereIn('id', TimeEntry::query()
+                ->select('user_id')
+                ->whereBetween('clock_in', [$start, $end->copy()->endOfDay()]))
+            ->orWhereIn('id', LeaveRequest::query()
+                ->select('user_id')
+                ->where('status', 'approvato')
+                ->where('date_from', '<=', $end)
+                ->where('date_to', '>=', $start)));
 
         return $query->get();
     }
 
+    /**
+     * Il mese scelto a schermo, come intervallo.
+     *
+     * Lo chiedono in quattro — riepilogo, dettaglio giorno per giorno, modulo
+     * rimborso spese e l'elenco di chi ci compare — e scritto quattro volte
+     * era l'occasione buona per farli divergere.
+     *
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    protected function periodo(): array
+    {
+        $start = Carbon::create($this->year ?? now()->year, $this->month ?? now()->month, 1)->startOfMonth();
+
+        return [$start, $start->copy()->endOfMonth()];
+    }
+
     public function getRows(): Collection
     {
-        $start = Carbon::create($this->year, $this->month, 1)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
+        [$start, $end] = $this->periodo();
 
         $users = $this->visibleUsers();
         $workedByUser = $this->bulkDailyWorkedHours($users, $start, $end);
@@ -301,8 +335,7 @@ class RiepilogoOre extends Page implements HasForms
      */
     public function getRimborsoSpeseRows(): Collection
     {
-        $start = Carbon::create($this->year, $this->month, 1)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
+        [$start, $end] = $this->periodo();
 
         $users = $this->visibleUsers();
         $trasferteByUser = $this->bulkTrasferte($users, $start, $end);
@@ -333,8 +366,7 @@ class RiepilogoOre extends Page implements HasForms
 
     public function getDailyDetailRows(): Collection
     {
-        $start = Carbon::create($this->year, $this->month, 1)->startOfMonth();
-        $end = $start->copy()->endOfMonth();
+        [$start, $end] = $this->periodo();
 
         $users = $this->visibleUsers();
         $workedByUser = $this->bulkDailyWorkedHours($users, $start, $end);

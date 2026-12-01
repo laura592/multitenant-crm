@@ -21,11 +21,24 @@ trait ScopesToOwnUserUnlessResponsabile
         $query = parent::getEloquentQuery();
         $user = auth()->user();
 
-        if (! $user || static::isResponsabile($user) || $user->hasRole('amministrazione')) {
+        if (! $user || static::vedeTuttoIlTenant($user)) {
             return $query;
         }
 
         return $query->where('user_id', $user->id);
+    }
+
+    /**
+     * Chi vede i record di tutti e non solo i propri.
+     *
+     * La stessa domanda se la fanno le tabelle e il riepilogo ore, per non
+     * mostrare un filtro "Dipendente" a chi ha un dipendente solo da
+     * filtrare: scritta in tre posti, il giorno che la regola cambia uno dei
+     * tre resta indietro e mostra una tendina che non filtra niente.
+     */
+    public static function vedeTuttoIlTenant($user): bool
+    {
+        return (bool) $user && (static::isResponsabile($user) || $user->hasRole('amministrazione'));
     }
 
     public static function isResponsabile($user): bool
