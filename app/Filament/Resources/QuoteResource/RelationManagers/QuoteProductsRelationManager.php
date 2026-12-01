@@ -7,12 +7,17 @@ use App\Filament\Forms\MoneyInput;
 use App\Filament\Resources\QuoteResource\Pages\ViewQuote;
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\ContrattoAssistenza as ContrattoAssistenzaFirmato;
+use App\Models\MachineUnit;
 use App\Models\Product;
 use App\Models\QuoteProduct;
 use App\Support\Assistenza\ContrattoAssistenza;
 use App\Support\Assistenza\ContrattoAssistenzaPdf;
+use App\Support\DisplayName;
 use Filament\Forms;
+use Filament\Forms\Components\Component;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Columns\Summarizers\Sum;
@@ -140,6 +145,68 @@ class QuoteProductsRelationManager extends RelationManager
         $livewire->dispatch('totaliPreventivoAggiornati');
     }
 
+    /**
+     * Il modulo con cui si registra un contratto rientrato.
+     *
+     * Il canone arriva gia' calcolato ma resta modificabile: il contratto lo
+     * lega al listino in vigore il giorno della stipula, e se la firma e'
+     * arrivata dopo un cambio di listino il numero giusto e' quello scritto
+     * sulla carta, non quello che il programma ricalcola oggi.
+     *
+     * @return array<int, Component>
+     */
+    private static function formContrattoFirmato(QuoteProduct $record): array
+    {
+        $calcolo = ContrattoAssistenza::dellaRiga($record);
+        $cliente = $record->quote?->customer;
+
+        return [
+            Forms\Components\Placeholder::make('chi')
+                ->label('Cliente')
+                ->content(DisplayName::titleCase($cliente?->company_name) ?: ($cliente?->company_name ?: '—')),
+            Forms\Components\Placeholder::make('che_contratto')
+                ->label('Contratto')
+                ->content(($calcolo['nome'] ?? '—').' — '.(int) ($calcolo['percentuale'] ?? 0).'% su € '
+                    .number_format((float) ($calcolo['base'] ?? 0), 2, ',', '.')),
+            Forms\Components\TextInput::make('canone')
+                ->label('Canone annuo concordato')
+                ->numeric()
+                ->prefix('€')
+                ->required()
+                ->default(round((float) ($calcolo['canone'] ?? 0), 2)),
+            Forms\Components\DatePicker::make('decorrenza')
+                ->label('Decorrenza')
+                ->helperText('La data di attivazione scritta sul contratto: da qui partono l\'anno e tutti i rinnovi.')
+                ->required()
+                ->default(now()),
+            Forms\Components\DatePicker::make('firmato_il')
+                ->label('Firmato il')
+                ->default(now()),
+            Forms\Components\Toggle::make('doppia_firma')
+                ->label('C\'è anche la firma del riquadro artt. 1341-1342')
+                ->helperText('La seconda firma in fondo all\'ultima pagina. Senza, il rinnovo automatico, gli interessi di mora e il foro non sono opponibili.')
+                ->inline(false),
+            Forms\Components\Select::make('machine_unit_id')
+                ->label('Macchina coperta')
+                ->helperText('La matricola, se già censita a nome di questo cliente.')
+                ->options(fn () => MachineUnit::query()
+                    ->whereNotNull('serial_number')
+                    ->where(fn ($q) => $q->where('current_customer_id', $cliente?->getKey())
+                        ->orWhere('billing_customer_id', $cliente?->getKey()))
+                    ->get()
+                    ->mapWithKeys(fn (MachineUnit $m) => [$m->id => trim($m->serial_number.' — '.($m->model_name ?: ''), ' —')])
+                    ->all())
+                ->searchable(),
+            Forms\Components\FileUpload::make('copia_firmata_path')
+                ->label('Copia firmata')
+                ->disk('public')
+                ->directory('contratti-assistenza')
+                ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
+                ->downloadable(),
+            Forms\Components\Textarea::make('note')->label('Note')->rows(2),
+        ];
+    }
+
     private static function modelloMancante(QuoteProduct $record): bool
     {
         return ContrattoAssistenzaPdf::modello((string) $record->contratto_assistenza, $record->quote?->tenant_id) === null;
@@ -197,6 +264,52 @@ class QuoteProductsRelationManager extends RelationManager
                         : null)
                     ->url(fn (QuoteProduct $record) => route('quotes.contratto', [$record->quote_id, $record]))
                     ->openUrlInNewTab(),
+                // Il contratto nasce QUANDO TORNA INDIETRO FIRMATO, non
+                // all'accettazione del preventivo (Laura, 01/12/2026): finche'
+                // la carta non rientra non c'e' niente da fatturare e niente
+                // da rinnovare. Da qui si registra, coi dati del preventivo
+                // gia' dentro — cliente, macchina, tipo e il canone calcolato
+                // su quella fornitura, che il contratto lega al listino in
+                // vigore il giorno della firma e non va piu' ricalcolato.
+                Tables\Actions\Action::make('contratto_firmato')
+                    ->label('Contratto firmato')
+                    ->icon('heroicon-o-shield-check')
+                    ->color('success')
+                    ->visible(fn (QuoteProduct $record) => $record->isBase()
+                        && ContrattoAssistenza::dellaRiga($record) !== null
+                        && ! ContrattoAssistenzaFirmato::query()->where('quote_product_id', $record->getKey())->exists())
+                    ->modalHeading('Registra il contratto rientrato firmato')
+                    ->modalDescription('Da qui nasce il contratto vero: quello che si rinnova, che genera il canone ogni anno e che compare in Vendite → Contratti di assistenza.')
+                    ->form(fn (QuoteProduct $record) => static::formContrattoFirmato($record))
+                    ->action(function (QuoteProduct $record, array $data) {
+                        $calcolo = ContrattoAssistenza::dellaRiga($record);
+                        $macchina = $record->quote?->customer;
+
+                        $contratto = ContrattoAssistenzaFirmato::create([
+                            'tenant_id' => $record->quote?->tenant_id,
+                            'customer_id' => $macchina?->getKey(),
+                            'machine_unit_id' => $data['machine_unit_id'] ?? null,
+                            'quote_id' => $record->quote_id,
+                            'quote_product_id' => $record->getKey(),
+                            'tipo' => (string) $record->contratto_assistenza,
+                            'canone' => $data['canone'],
+                            'base_listino' => $calcolo['base'] ?? null,
+                            'decorrenza' => $data['decorrenza'],
+                            'firmato_il' => $data['firmato_il'] ?? null,
+                            'doppia_firma' => (bool) ($data['doppia_firma'] ?? false),
+                            'copia_firmata_path' => $data['copia_firmata_path'] ?? null,
+                            'note' => $data['note'] ?? null,
+                        ]);
+
+                        Notification::make()
+                            ->title('Contratto registrato')
+                            ->body($contratto->nome().' · € '.number_format((float) $contratto->canone, 2, ',', '.')
+                                .'/anno · primo rinnovo il '.$contratto->prossimaScadenza()->format('d/m/Y')
+                                .($contratto->doppia_firma ? '' : ' — attenzione: manca la seconda firma (artt. 1341-1342).'))
+                            ->success()
+                            ->persistent()
+                            ->send();
+                    }),
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\EditAction::make()
                         ->after(fn (RelationManager $livewire) => $this->ricalcolaEAvvisa($livewire)),

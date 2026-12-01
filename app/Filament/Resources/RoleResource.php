@@ -201,6 +201,7 @@ class RoleResource extends Resource implements HasShieldPermissions
      * Da tenere in fase con RolePermissions::COL_CESTINO.
      */
     private const COL_CESTINO = [
+        'contratto::assistenza',
         'customer',
         'machine::unit',
         'quote',

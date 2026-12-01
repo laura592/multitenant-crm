@@ -165,6 +165,11 @@ class RolePermissions
                 // controllare cosa e' stato promesso, non a rifarli — quelli
                 // restano di chi li scrive.
                 ...self::expand('quote', self::VIEW),
+                // I contratti di assistenza li registra e li aggiorna
+                // l'ufficio: la copia firmata arriva in amministrazione, ed
+                // e' sempre l'ufficio che segna il canone come fatturato.
+                // Niente cancellazioni, come per tutto il resto del profilo.
+                ...self::expand('contratto::assistenza', self::UFFICIO),
                 // Il listino in sola lettura basta per fare e mandare le
                 // offerte caffe': i prezzi li cambia chi gestisce il catalogo.
                 ...self::expand('prodotto::caffe', self::VIEW),
@@ -223,6 +228,7 @@ class RolePermissions
                 ...self::expand('product::family', self::MANAGE),
                 ...self::expand('customer', self::FULL_MANAGE),
                 ...self::expand('quote', self::FULL_MANAGE),
+                ...self::expand('contratto::assistenza', self::FULL_MANAGE),
                 // Stampa la copia con i prezzi: vedi la nota su
                 // view_prices_service::report in testa alla classe. La riga
                 // era andata persa in una riscrittura del file, e
@@ -304,6 +310,7 @@ class RolePermissions
                 ...self::expand('product::family', self::MANAGE_NO_DELETE),
                 ...self::expand('customer', self::MANAGE_NO_DELETE),
                 ...self::expand('quote', self::MANAGE_NO_DELETE),
+                ...self::expand('contratto::assistenza', self::MANAGE_NO_DELETE),
                 ...self::expand('quote::group', self::MANAGE_NO_DELETE),
                 ...self::expand('information::request', self::MANAGE_NO_DELETE),
                 ...self::expand('service::report', self::MANAGE_NO_DELETE),
@@ -366,6 +373,7 @@ class RolePermissions
      * la schermata toglie.
      */
     private const COL_CESTINO = [
+        'contratto::assistenza',
         'customer',
         'machine::unit',
         'quote',
