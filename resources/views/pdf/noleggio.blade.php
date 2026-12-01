@@ -62,12 +62,11 @@
         // Nel contratto vanno le QUANTITA', non i prezzi: il cliente deve
         // sapere cosa gli spetta, non come e' composto il nostro margine. Il
         // dettaglio economico resta nel CRM.
-        // Le quantita' si scrivono ANNUE e intere. Il calcolo interno e'
-        // mensile e produce numeri come "4,33 pz" o "0,77 × 250 g": su un
-        // contratto non vogliono dire niente, nessuno consegna un terzo di
-        // spruzzino. Moltiplicate per dodici tornano a essere unita' vere —
-        // 52 spruzzini, 18 flaconi — e il Cliente legge un impegno che si
-        // puo' davvero onorare (Laura, 06/10/2026).
+        // Le quantita' si scrivono intere, mai in frazioni: il calcolo interno
+        // e' mensile e produce numeri come "4,33 pz" o "0,77 × 250 g", che su
+        // un contratto non vogliono dire niente -- nessuno consegna un terzo
+        // di spruzzino. In unita' vere — 52 spruzzini, 18 flaconi — il Cliente
+        // legge un impegno che si puo' davvero onorare (Laura, 06/10/2026).
         //
         // Quando l'unita' e' una confezione con una pezzatura ("500 g",
         // "250 g") ci vuole il "per"; quando e' una misura o un pezzo, no.
@@ -75,7 +74,14 @@
         // promettere "365 pastiglie all'anno" e' falso: il cliente la macchina
         // ce l'ha sei mesi. Le quantita' si riportano alla durata vera
         // (Laura, 09/10/2026).
-        $mesiFornitura = min(12, max(1, $mesi));
+        //
+        // Quella salvata e' la quantita' di TUTTO IL NOLO (Laura, 01/12/2026).
+        // Su un contratto fino a un anno si stampa com'e': e' esattamente
+        // quello che il Cliente riceve, e non c'e' niente da arrotondare. Piu'
+        // lungo si riporta ai dodici mesi, perche' "480 kg in cinque anni" si
+        // legge peggio di "96 kg annui" e dice la stessa cosa.
+        $mesiContratto = max(1, $mesi);
+        $mesiFornitura = min(12, $mesiContratto);
         // Composta qui e non con un @if in mezzo alla frase: Blade non
         // compila una direttiva attaccata a una lettera ("contratto@else"),
         // e finisce stampata com'e'. Ci sono gia' cascato due volte.
@@ -83,14 +89,16 @@
             ? "complessivi per i {$mesiFornitura} mesi di contratto"
             : 'annui';
 
-        $quantita = function ($r) use ($mesiFornitura) {
-            // La quantita' salvata e' annua: e' cosi' che si scrive nel
-            // prospetto. Qui si riporta alla durata del contratto.
-            $annua = (float) $r->quantita / 12 * $mesiFornitura;
+        $quantita = function ($r) use ($mesiContratto, $mesiFornitura) {
+            // Entro l'anno il rapporto vale uno e la quantita' esce intatta:
+            // i 2 kg di cioccolato scritti sul noleggio di due mesi di Musella
+            // si stampano 2, non 1 come quando questo conto partiva da una
+            // quota annua (Laura, 01/12/2026).
+            $perIlPeriodo = (float) $r->quantita / $mesiContratto * $mesiFornitura;
 
             // Mai zero: una fornitura prevista ma minima si arrotonda per
             // eccesso all'unita', altrimenti il contratto la nega.
-            $n = $annua > 0 ? max(1, (int) round($annua)) : 0;
+            $n = $perIlPeriodo > 0 ? max(1, (int) round($perIlPeriodo)) : 0;
 
             $unita = trim((string) $r->unita);
             $confezione = (bool) preg_match('/\d/', $unita);
@@ -100,6 +108,28 @@
             if (preg_match('/^1\s+(.+)$/u', $unita, $m)) {
                 $unita = $m[1];
                 $confezione = false;
+            }
+
+            // "3 confezione" sul contratto di Musella: l'unita' si scrive al
+            // singolare sull'articolo, e finche' la quantita' stampata era
+            // quasi sempre uno non si notava (Laura, 01/12/2026). Solo le
+            // parole conosciute: "kg", "pz" e le pezzature non si toccano, e
+            // un plurale inventato su un'unita' scritta a mano sarebbe peggio
+            // del singolare.
+            $plurali = [
+                'confezione' => 'confezioni',
+                'flacone' => 'flaconi',
+                'bottiglia' => 'bottiglie',
+                'scatola' => 'scatole',
+                'busta' => 'buste',
+                'pacco' => 'pacchi',
+                'cartone' => 'cartoni',
+                'pastiglia' => 'pastiglie',
+                'pezzo' => 'pezzi',
+            ];
+
+            if ($n > 1 && ! $confezione) {
+                $unita = $plurali[mb_strtolower($unita)] ?? $unita;
             }
 
             return $r->voce.' '.number_format($n, 0, ',', '.').($confezione ? ' × ' : ' ').$unita;
@@ -288,8 +318,21 @@
                 eseguito dal Fornitore e fatturato in
                 <strong>{{ $eur($noleggio->spostamento_costo) }} per ogni spostamento</strong>, oltre IVA.</li>
         @endif
-        <li>Le <strong>predisposizioni</strong> necessarie all'installazione — punto acqua, scarico e alimentazione
-            elettrica — che restano a carico del Cliente e devono essere realizzate prima dell'intervento.</li>
+        {{-- Il piano d'appoggio e la pompa, detti per nome (Laura, 01/12/2026).
+             "Predisposizioni" per chi fa il mestiere comprende il banco su cui
+             la macchina va posata, ma il Cliente lo legge come i tre
+             allacciamenti elencati: il tecnico arriva, non trova un appoggio e
+             il viaggio e' buttato. La pompa e' il caso opposto -- un
+             allacciamento che manca, a cui possiamo rimediare noi: va scritto
+             che la mettiamo, e che si paga a parte, altrimenti davanti a un
+             punto acqua senza pressione il Cliente la da' per compresa. --}}
+        <li>Le <strong>predisposizioni</strong> necessarie all'installazione — punto acqua, scarico, alimentazione
+            elettrica e il <strong>piano o supporto</strong> su cui collocare l'attrezzatura — che restano a
+            carico del Cliente e devono essere realizzate prima dell'intervento.</li>
+        <li>Il <strong>sistema di pompaggio</strong>, nel caso in cui il punto acqua non consenta l'allacciamento
+            diretto dell'attrezzatura: il Fornitore può provvedere alla fornitura e all'installazione, che sono
+            oggetto di <strong>preventivo a parte</strong> e non sono comprese nel
+            {{ filled($noleggio->prezzo_battuta) ? 'corrispettivo' : 'canone' }}.</li>
         {{-- Solo a canone: pagando a erogazione le forniture crescono con le
              erogazioni per costruzione, e fatturare anche l'eccedenza
              contraddirebbe "0,50 comprensivo di tutto". --}}

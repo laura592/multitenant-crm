@@ -418,7 +418,7 @@ class NoleggioResource extends Resource
                                         // niente a cui appellarsi per rivedere il canone.
                                         // Vuoto = compresa nel canone, come e' sempre stato.
                                         Forms\Components\TextInput::make('installazione_costo')
-                                            ->label('Installazione fatturata a parte (€)')
+                                            ->label('Contributo installazione (€)')
                                             ->helperText('Vuoto = compresa. Con un importo il contratto la sposta fra le cose escluse.')
                                             ->numeric()
                                             ->columnSpanFull(),
@@ -533,9 +533,16 @@ class NoleggioResource extends Resource
                     ->dehydratedWhenHidden()
                     ->columnSpan(3),
                 // Si scrive quello che il contratto promette -- "890 kg di
-                // caffe' all'anno" -- e il mensile lo calcola il programma.
+                // caffe' in tutto il nolo" -- e il mensile lo calcola il
+                // programma dividendo per i mesi di contratto.
+                //
+                // Diceva "Q.tà/anno" e il conto divideva per dodici: su un
+                // nolo di due mesi i 2 kg di cioccolato di Laura diventavano
+                // 2,97 al mese invece di 17,80. "Le quantita' che ho messo
+                // sono quelle consegnate per il periodo di nolo, non le quote
+                // anno" (Laura, 01/12/2026).
                 Forms\Components\TextInput::make('quantita')
-                    ->label('Q.tà/anno')->numeric()->required()->live(onBlur: true)
+                    ->label('Q.tà per il nolo')->numeric()->required()->live(onBlur: true)
                     // La colonna tiene tre decimali e il campo li mostrava
                     // tutti: 96 kg all'anno comparivano come "96.000", che in
                     // italiano si legge novantaseimila.
@@ -543,9 +550,22 @@ class NoleggioResource extends Resource
                         ? $state
                         : rtrim(rtrim(number_format((float) $state, 3, '.', ''), '0'), '.'))
                     ->columnSpan(2)
-                    ->helperText(fn (Get $get) => filled($get('quantita'))
-                        ? '= '.rtrim(rtrim(number_format((float) $get('quantita') / 12, 2, ',', '.'), '0'), ',').' al mese'
-                        : null),
+                    // Su quanti mesi si spalma: due livelli sopra, fuori dal
+                    // ripetitore, c'e' la durata del contratto. Senza (un
+                    // noleggio nuovo con la durata ancora da scrivere) si
+                    // mostra il mese su dodici, che e' il criterio di prima.
+                    ->helperText(function (Get $get): ?string {
+                        if (blank($get('quantita'))) {
+                            return null;
+                        }
+
+                        $mesi = (int) $get('../../mesi');
+                        $mesi = $mesi > 0 ? $mesi : 12;
+                        $alMese = (float) $get('quantita') / $mesi;
+
+                        return '= '.rtrim(rtrim(number_format($alMese, 2, ',', '.'), '0'), ',')
+                            .' al mese su '.$mesi.($mesi === 1 ? ' mese' : ' mesi');
+                    }),
                 // La pezzatura la dice il listino: "500 g" sta sul prodotto.
                 // Riscriverla qui e' un doppione, e al primo cambio di formato
                 // resta indietro senza che nessuno se ne accorga (Laura,
@@ -618,7 +638,7 @@ class NoleggioResource extends Resource
             ])
             // Il titolo porta il nome: e' l'unico posto in cui si legge, da
             // quando il campo e' nascosto. "96 1 kg/anno" si leggeva male,
-            // adesso e' "96 × 1 kg all'anno".
+            // adesso e' "96 × 1 kg in tutto il nolo".
             ->itemLabel(function (array $state): ?string {
                 if (blank($state['voce'] ?? null)) {
                     return null;
@@ -627,7 +647,7 @@ class NoleggioResource extends Resource
                 $q = rtrim(rtrim(number_format((float) ($state['quantita'] ?? 0), 3, ',', '.'), '0'), ',');
                 $u = trim((string) ($state['unita'] ?? ''));
 
-                return $state['voce'].' — '.$q.($u !== '' ? ' × '.$u : '').' all\'anno';
+                return $state['voce'].' — '.$q.($u !== '' ? ' × '.$u : '').' in tutto il nolo';
             })
             ->addActionLabel('Aggiungi una voce')
             ->defaultItems(0)
@@ -797,18 +817,24 @@ class NoleggioResource extends Resource
             ->mapWithKeys(function (string $gruppo) use ($get) {
                 $righe = collect($get('forniture_'.$gruppo) ?? []);
 
+                // Diviso i mesi di contratto: le quantita' sono quelle di
+                // tutto il nolo e qui si mostra il mese. Senza un divisore i
+                // detergenti uscivano 1.191,69 al posto di 99,31 — il totale
+                // del periodo spacciato per mensile. Lo stesso divisore di
+                // NoleggioFornitura::mesiDiContratto(): se i due si scollano,
+                // l'anteprima dice un canone e il contratto un altro.
+                $mesi = (int) $get('mesi');
+                $mesi = $mesi > 0 ? $mesi : 12;
+
                 // Null, non zero, quando il gruppo non ha righe: cosi' il
                 // calcolo ricade sugli importi complessivi di detergenti e
                 // caffe', che e' come erano prezzati i noleggi prima del
                 // prospetto a voci.
                 return [$gruppo => $righe->isEmpty() ? null : $righe
-                    // Diviso dodici: le quantita' sono annue e qui si mostra
-                    // il mese. Senza, i detergenti uscivano 1.191,69 al posto
-                    // di 99,31 — il totale di un anno spacciato per mensile.
                     // Arrotondata riga per riga come fa NoleggioFornitura al
                     // salvataggio: sommando i valori pieni l'anteprima
                     // divergerebbe dal contratto di qualche centesimo.
-                    ->sum(fn ($f) => round((float) ($f['quantita'] ?? 0) / 12
+                    ->sum(fn ($f) => round((float) ($f['quantita'] ?? 0) / $mesi
                         * (float) ($f['prezzo_unitario'] ?? 0), 2))];
             });
 
