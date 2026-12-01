@@ -38,8 +38,18 @@ use Illuminate\Support\HtmlString;
  */
 class ConfigureMachineAction
 {
-    /** slot_name -> etichetta step */
-    protected const KNOWN_SLOTS = [
+    /**
+     * slot_name -> etichetta step.
+     *
+     * Pubblica perche' e' l'elenco con cui si chiamano le sezioni in tutto il
+     * programma, non un dettaglio del configuratore: lo leggono anche
+     * l'import dei listini e la migrazione che ha messo in italiano le
+     * etichette salvate sui prodotti (01/12/2026). Prima i titoli dei passi
+     * stavano qui e le etichette sui prodotti le scriveva ogni import per
+     * conto suo, ed e' cosi' che meta' catalogo e' finito con "Grinder"
+     * nella scheda del prodotto e "Macinacaffe'" nel configuratore.
+     */
+    public const KNOWN_SLOTS = [
         'cooling_unit' => 'Unità di raffreddamento',
         'grinder' => 'Macinacaffè',
         'powder' => 'Dosatori polvere',

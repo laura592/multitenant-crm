@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Filament\Actions\ConfigureMachineAction;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\PriceList;
@@ -105,20 +106,20 @@ class ImportaListinoMytico extends Command
      *
      * @var array<string, array{label: string, min: int, max: int|null, required: bool, sort: int}>
      */
-    // Le etichette che il venditore legge nel configuratore. In italiano, e
-    // riprese da quelle gia' usate a catalogo sullo stesso slot_name
-    // ("Macinacaffe'" sta su 17 prodotti, "Accessori aggiuntivi" su 47):
-    // due nomi diversi per la stessa sezione fanno sembrare due macchine
-    // diverse due cose diverse. 'powder' non aveva ancora un'etichetta
-    // italiana da nessuna parte e prende il termine del listino Franke.
+    // Come si chiamano le sezioni. L'etichetta NON si scrive qui: si prende
+    // da ConfigureMachineAction::KNOWN_SLOTS, che e' l'elenco con cui il
+    // configuratore intitola i suoi passi. Scriverla anche qui voleva dire
+    // avere due nomi per la stessa sezione, ed e' esattamente come meta'
+    // catalogo e' finito con "Grinder" nella scheda e "Macinacaffe'" nel
+    // configuratore.
     private const SLOT = [
-        'cooling_unit' => ['label' => 'Frigo latte', 'min' => 1, 'max' => 1, 'required' => true, 'sort' => 10],
-        'grinder' => ['label' => 'Macinacaffè', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'powder' => ['label' => 'Dosatore polvere', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'addon' => ['label' => 'Accessori aggiuntivi', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'color' => ['label' => 'Colore/Estetica', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'license' => ['label' => 'Connettività e pagamento', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
-        'steam' => ['label' => 'Lancia vapore', 'min' => 0, 'max' => null, 'required' => false, 'sort' => 30],
+        'cooling_unit' => ['min' => 1, 'max' => 1, 'required' => true, 'sort' => 10],
+        'grinder' => ['min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'powder' => ['min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'addon' => ['min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'color' => ['min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'license' => ['min' => 0, 'max' => null, 'required' => false, 'sort' => 20],
+        'steam' => ['min' => 0, 'max' => null, 'required' => false, 'sort' => 30],
     ];
 
     /**
@@ -736,7 +737,7 @@ class ImportaListinoMytico extends Command
         return ProductOptionSlot::create([
             'product_id' => $machineId,
             'slot_name' => $slotName,
-            'label' => $meta['label'],
+            'label' => ConfigureMachineAction::KNOWN_SLOTS[$slotName] ?? $slotName,
             'min_qty' => $meta['min'],
             'max_qty' => $meta['max'],
             'required' => $meta['required'],
