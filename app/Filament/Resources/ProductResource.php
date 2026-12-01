@@ -29,7 +29,6 @@ class ProductResource extends Resource
 
     protected static ?string $navigationGroup = 'Catalogo';
 
-
     protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Prodotti';
@@ -56,6 +55,18 @@ class ProductResource extends Resource
                         ->required()
                         ->live()
                         ->extraAttributes(['data-tour' => 'products-field-type']),
+                    // Il canone Full/Easy e' una percentuale della fornitura:
+                    // qui si toglie dal conto quello che fornitura non e'. Oggi
+                    // la manodopera di installazione, che si paga una volta e
+                    // che nessuno dei due contratti nomina fra le voci del
+                    // calcolo. E' una decisione commerciale, quindi si cambia
+                    // da qui e non dal codice (Laura, 01/12/2026).
+                    Forms\Components\Toggle::make('conta_nel_canone')
+                        ->label('Fa canone di assistenza')
+                        ->helperText('Spenta, questa voce resta fuori dal calcolo del canone Full/Easy anche quando è in preventivo. Si spegne per la manodopera: si paga una volta e non è attrezzatura.')
+                        ->default(true)
+                        ->inline(false)
+                        ->columnSpanFull(),
                     Forms\Components\Select::make('product_family_id')
                         ->label('Famiglia macchina')
                         ->relationship('family', 'name')

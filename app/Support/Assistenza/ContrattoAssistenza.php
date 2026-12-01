@@ -123,6 +123,16 @@ final class ContrattoAssistenza
         $voci = collect([['nome' => $macchina->name, 'prezzo' => $prezzoMacchina, 'perche' => 'macchina']]);
 
         foreach ($opzioni as $opzione) {
+            // Segnato sulla scheda del prodotto: questa voce non fa canone.
+            // E' la manodopera di installazione — la regola del 26/10/2026 la
+            // voleva gia' fuori, ma l'esclusione guardava il tipo del
+            // prodotto e a catalogo "Installazione" e' un'opzione, non un
+            // servizio: cosi' 1.500 euro di posa gonfiavano il canone di 150
+            // euro l'anno (trovato su PRV-2026-0133, 01/12/2026).
+            if ($opzione['prodotto'] !== null && ! $opzione['prodotto']->faCanone()) {
+                continue;
+            }
+
             $latte = self::eSistemaLatte($opzione['prodotto']);
 
             if (! $latte && ! $conOptional) {

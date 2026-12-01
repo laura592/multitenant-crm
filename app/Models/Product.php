@@ -16,12 +16,17 @@ class Product extends Model
     use BelongsToTenant, HasUuids, LogsAuditTrail, SharedAcrossTenants;
 
     public const TYPE_MACHINE = 'machine';
+
     public const TYPE_AUXILIARY_UNIT = 'auxiliary_unit';
+
     public const TYPE_OPTION = 'option';
+
     public const TYPE_ACCESSORY = 'accessory';
+
     public const TYPE_SERVICE = 'service';
 
     public const SOURCE_FRANKE = 'franke_ufficiale';
+
     public const SOURCE_THIRD_PARTY = 'terzo';
 
     protected $fillable = [
@@ -31,6 +36,7 @@ class Product extends Model
         'product_family_id',
         'sku',
         'type',
+        'conta_nel_canone',
         'name',
         'description',
         'image',
@@ -40,6 +46,28 @@ class Product extends Model
         'gestionale_suggested_code',
         'gestionale_suggested_label',
     ];
+
+    /**
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'conta_nel_canone' => 'boolean',
+    ];
+
+    /**
+     * Questa voce entra nel conto del canone di assistenza?
+     *
+     * Default vero: la fornitura di una macchina fa canone. Falso solo dove
+     * l'ufficio l'ha tolto dalla scheda del prodotto — oggi la manodopera di
+     * installazione, che si paga una volta e non e' attrezzatura.
+     *
+     * La colonna non ammette nulli e nasce a `true`, quindi i prodotti che
+     * c'erano prima della colonna continuano a fare canone come facevano.
+     */
+    public function faCanone(): bool
+    {
+        return (bool) $this->conta_nel_canone;
+    }
 
     public function category(): BelongsTo
     {
