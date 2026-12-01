@@ -46,9 +46,14 @@ return new class extends Migration
         // pompa restano DENTRO, perche' il 26/10 e' stato deciso cosi' --
         // "sono fornitura di quella macchina, quindi fanno base". Se la
         // decisione cambia, si toglie la spunta dalla scheda del prodotto.
+        // "Installazione" secca, cioe' la posa. NON i "Kit prima
+        // installazione forno CHEFTOP-X / MIND.Maps": quelli sono pezzi, si
+        // consegnano e restano li', e un pezzo fa canone come gli altri.
+        // Un `like %installazione%` li prendeva tutti e tre.
         DB::table('products')
             ->where('name', 'like', '%nstallazione%')
-            ->whereNotIn('type', ['machine'])
+            ->where('name', 'not like', '%Kit%')
+            ->where('type', '!=', 'machine')
             ->update(['conta_nel_canone' => false, 'updated_at' => now()]);
     }
 
