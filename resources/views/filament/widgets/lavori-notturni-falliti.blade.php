@@ -6,7 +6,11 @@
 <x-filament-widgets::widget>
 	<x-filament::section
 		heading="Lavori automatici che non funzionano"
-		description="Girano di notte: finché sono rossi, i dati che leggi sotto sono quelli dell'ultimo giro riuscito."
+		{{-- La frase dipende da che cosa si e' rotto: un sync che manda
+		     contatti fuori non rende vecchio niente di quello che si legge
+		     qui, e dirlo lo stesso toglie credibilita' all'avviso. Vedi
+		     SorveglianzaLavoriNotturni::avvertenza(). --}}
+		:description="$avvertenza"
 		icon="heroicon-o-exclamation-triangle"
 		icon-color="danger"
 	>

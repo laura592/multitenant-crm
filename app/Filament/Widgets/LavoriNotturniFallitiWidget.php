@@ -53,6 +53,11 @@ class LavoriNotturniFallitiWidget extends Widget
     /** @return array<string, mixed> */
     protected function getViewData(): array
     {
-        return ['guasti' => SorveglianzaLavoriNotturni::guasti()];
+        $guasti = SorveglianzaLavoriNotturni::guasti();
+
+        return [
+            'guasti' => $guasti,
+            'avvertenza' => SorveglianzaLavoriNotturni::avvertenza($guasti),
+        ];
     }
 }

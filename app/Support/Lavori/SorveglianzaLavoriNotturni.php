@@ -80,6 +80,29 @@ final class SorveglianzaLavoriNotturni
     ];
 
     /**
+     * I lavori che NON toccano quello che si legge a schermo: mandano roba
+     * fuori — mail, contatti verso Brevo — e basta.
+     *
+     * Serve per non spaventare chi guarda la dashboard. L'avviso diceva
+     * sempre "i dati che leggi qui sotto sono quelli dell'ultimo giro
+     * riuscito", che per il sync di Brevo non vuol dire niente: non alimenta
+     * nessun numero di quella pagina, e far dubitare dei dati buoni e' il
+     * modo piu' veloce per far smettere di fidarsi dell'avviso (Laura,
+     * 01/12/2026).
+     *
+     * Chi non e' in elenco si considera un lavoro che i dati li porta
+     * dentro: un comando nuovo e dimenticato qui dara' l'avviso prudente,
+     * non quello rassicurante.
+     *
+     * @var array<int, string>
+     */
+    public const SOLO_IN_USCITA = [
+        'brevo:sincronizza-consensi',
+        'deadlines:send-reminders',
+        'lavaggi:send-reminders',
+    ];
+
+    /**
      * Quanto di un fallimento vale la pena tenere. Tre righe di messaggio
      * stanno in una mail; un import che stampa una tabella da quaranta righe
      * no, e quello che serve e' sempre in fondo.
@@ -199,6 +222,26 @@ final class SorveglianzaLavoriNotturni
         usort($guasti, fn (array $a, array $b) => $a['da'] <=> $b['da']);
 
         return $guasti;
+    }
+
+    /**
+     * La frase sotto il titolo del riquadro, che cambia in base a che cosa
+     * si e' rotto.
+     *
+     * Basta UN lavoro che porta dentro i dati perche' torni l'avviso
+     * prudente: a quel punto qualcosa di quello che si legge e' vecchio
+     * davvero, e dirlo conta piu' del rassicurare sul resto.
+     *
+     * @param  array<int, array<string, mixed>>  $guasti  da guasti()
+     */
+    public static function avvertenza(array $guasti): string
+    {
+        $tuttiInUscita = $guasti !== [] && collect($guasti)
+            ->every(fn (array $g) => in_array($g['comando'] ?? '', self::SOLO_IN_USCITA, true));
+
+        return $tuttiInUscita
+            ? 'Mandano roba fuori dal programma — mail e contatti. Quello che leggi qui sotto è aggiornato: il guasto non tocca i dati.'
+            : 'Finché sono rossi, i dati che leggi qui sotto sono quelli dell\'ultimo giro riuscito.';
     }
 
     /**
