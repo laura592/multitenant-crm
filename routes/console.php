@@ -177,12 +177,22 @@ Schedule::command('eureka:allinea-fatture-rapportini', ['--tenant' => 'alex'])
 //
 // Alle 07:00: dopo l'import fatture delle 05:45 e dopo l'aggancio
 // scheda-fattura delle 06:45, che sono i due dati di cui ha bisogno.
+//
+// `--azzera-righe` non c'era, e il buco si vedeva solo sui documenti: dove
+// la fattura vale zero il comando scriveva il totale a zero nell'intestazione
+// e lasciava il listino sulla riga, cosi' il rapportino stampava
+// "DISINSTALLAZIONE/RITIRO € 79,50 — Totale € 79,50 — In fattura € 0,00".
+// "E allora scrivi 0 sull'articolo" (Laura, 02/12/2026) -- la stessa cosa
+// che aveva chiesto il 04/11/2026, quando l'opzione e' stata scritta ma non
+// l'ha mai passata nessuno: dodici rapportini erano rimasti cosi', tutti
+// disinstallazioni, 954,00 € di listino che nessuno ha pagato.
 Schedule::command('eureka:importi-fatturati', [
     '--tenant' => 'alex',
-    // Nudo e non '--allinea-righe' => true: con un valore Symfony lo passa
+    // Nudi e non '--allinea-righe' => true: con un valore Symfony lo passa
     // come --allinea-righe='1' e un flag senza valore lo rifiuta. Stessa
     // forma di --with-detail nell'import delle 04:00.
     '--allinea-righe',
+    '--azzera-righe',
 ])->dailyAt('07:00')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/eureka-import.log'));
