@@ -167,16 +167,22 @@
                     <td colspan="3" class="numeric"><strong>Totale</strong></td>
                     <td class="numeric"><strong>€ {{ number_format($totaleCrm, 2, ',', '.') }}</strong></td>
                 </tr>
+                {{-- Quanto la fattura dice davvero, quando non torna col CRM.
+                     La cifra resta: sulla copia con i prezzi serve a chi
+                     controlla. La frase che la spiegava -- "questo intervento
+                     non e' stato fatturato: in documento risulta a zero" -- no.
+                     "Allora devi sistemare il rapportino, non mettere quella
+                     scritta" (Laura, 02/12/2026): un rapportino fatturato a
+                     zero e' un rapportino da correggere, e un documento che
+                     commenta i propri numeri invece di dirli non serve a
+                     nessuno. Il posto dove quello scostamento si vede e si
+                     corregge e' la pagina del rapportino, che lo segna in
+                     rosso (vedi ServiceReportResource, campo "In fattura"). --}}
                 @if($scostanoGliImporti)
                     <tr>
                         <td colspan="3" class="numeric">In fattura</td>
                         <td class="numeric"><strong>€ {{ number_format($fatturato, 2, ',', '.') }}</strong></td>
                     </tr>
-                    @if($fatturato <= 0)
-                        <tr>
-                            <td colspan="4">Questo intervento non è stato fatturato: in documento risulta a zero.</td>
-                        </tr>
-                    @endif
                 @endif
             @endif
             </tbody>
