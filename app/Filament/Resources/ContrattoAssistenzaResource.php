@@ -223,7 +223,7 @@ class ContrattoAssistenzaResource extends Resource
                         ->columnSpanFull(),
                     Forms\Components\Select::make('tipo')
                         ->label('Tipo')
-                        ->helperText('Si lascia vuoto finché il cliente non rimanda indietro una delle due bozze.')
+                        ->helperText('Vuoto se sono partite tutte e due le bozze e il cliente deve ancora scegliere. Finché non c\'è una firma il canone non si fattura comunque.')
                         ->placeholder('Non ancora scelto')
                         ->options(fn (Forms\Get $get) => collect(Tariffa::TIPI)
                             ->map(function (array $t) use ($get) {

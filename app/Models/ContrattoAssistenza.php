@@ -141,14 +141,20 @@ class ContrattoAssistenza extends Model
     }
 
     /**
-     * Una proposta, non ancora un contratto: il cliente non ha scelto.
+     * Una proposta, non ancora un contratto: nessuno l'ha firmata.
      *
-     * Si riconosce dal tipo mancante, non da una colonna di stato: il tipo
-     * LO sceglie il cliente rimandando indietro una delle due bozze.
+     * NON si guarda il tipo. A Beppe Sello sono partite tutte e due le
+     * bozze e il tipo e' vuoto finche' non sceglie; all'Albergo Al Sole e'
+     * partito solo il Full, quindi il tipo si sa gia' — ma e' una proposta
+     * lo stesso, e un contratto non firmato non si fattura (04/12/2026).
+     *
+     * La copia firmata caricata vale quanto la data: se la scansione c'e',
+     * il contratto e' rientrato e manca solo la data da annotare. E' il
+     * caso che lo stato chiama "firma da registrare".
      */
     public function proposta(): bool
     {
-        return $this->tipo === null;
+        return $this->firmato_il === null && blank($this->copia_firmata_path);
     }
 
     /**
@@ -291,8 +297,10 @@ class ContrattoAssistenza extends Model
         // scartano solo quelli che non possono proprio esserci.
         return static::query()
             ->whereNull('disdetto_il')
-            // Le proposte restano fuori: senza tipo non c'e' canone.
-            ->whereNotNull('tipo')
+            // Le proposte le scarta daFatturare() riga per riga: qui un
+            // filtro sul tipo lascerebbe fuori i contratti rientrati con la
+            // copia firmata ma senza la data annotata, che il canone ce
+            // l'hanno eccome.
             ->where('decorrenza', '<=', Carbon::now());
     }
 }
