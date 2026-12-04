@@ -235,6 +235,11 @@ class Tenant extends Model implements HasName
         return $this->hasMany(Agente::class);
     }
 
+    public function contrattiAssistenza(): HasMany
+    {
+        return $this->hasMany(ContrattoAssistenza::class);
+    }
+
     public function getFilamentName(): string
     {
         return $this->name;

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\ConfigureMachineAction;
 use App\Filament\Forms\Components\AllegatiEmail;
 use App\Filament\Resources\ContrattoAssistenzaResource\Pages;
 use App\Mail\ContrattoAssistenzaMail;
@@ -47,6 +48,12 @@ class ContrattoAssistenzaResource extends Resource
 
     // Senza, Filament farebbe "contratto-assistenzas".
     protected static ?string $slug = 'contratti-assistenza';
+
+    // Il nome italiano della relazione su Tenant: Filament se lo costruisce
+    // da solo al plurale inglese ("contrattoAssistenzas") e senza questa riga
+    // il pulsante "Crea" moriva con un 500, anche se l'ELENCO funzionava --
+    // lo stesso inciampo delle casette dell'acqua (vedi Tenant::categories()).
+    protected static ?string $tenantRelationshipName = 'contrattiAssistenza';
 
     protected static ?string $navigationIcon = 'heroicon-o-shield-check';
 
@@ -191,6 +198,15 @@ class ContrattoAssistenzaResource extends Resource
                     'class' => 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950',
                 ])
                 ->description('Le voci del listino ufficiale Franke su cui si calcola il canone. La loro somma è la base di listino.')
+                // Lo stesso configuratore del preventivo: famiglia,
+                // variante, un passo per slot. Scriverle a una a una si puo'
+                // ancora — serve per le macchine che a catalogo non ci sono,
+                // come la A400 di Menardi, la cui configurazione e' arrivata
+                // dalla proforma Franke — ma non e' piu' la strada
+                // obbligata (Laura, 04/12/2026).
+                ->headerActions([
+                    ConfigureMachineAction::perContratto(),
+                ])
                 ->schema([
                     Forms\Components\TextInput::make('descrizione')
                         ->label('Oggetto del contratto')
