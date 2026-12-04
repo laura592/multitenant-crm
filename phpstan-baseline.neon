@@ -627,19 +627,13 @@ parameters:
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$gestionale_code\.$#'
 			identifier: property.notFound
-			count: 3
+			count: 1
 			path: app/Filament/Resources/MachineUnitResource.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$maintenance_code\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Filament/Resources/MachineUnitResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
 			path: app/Filament/Resources/MachineUnitResource.php
 
 		-
@@ -1354,12 +1348,6 @@ parameters:
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$full_name\.$#'
 			identifier: property.notFound
 			count: 2
-			path: app/Filament/Resources/ServiceReportResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$gestionale_code\.$#'
-			identifier: property.notFound
-			count: 1
 			path: app/Filament/Resources/ServiceReportResource.php
 
 		-
@@ -2149,12 +2137,6 @@ parameters:
 			path: app/Models/MachineUnit.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Models/MachineUnit.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$placed_at\.$#'
 			identifier: property.notFound
 			count: 3
@@ -2882,12 +2864,6 @@ parameters:
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_label\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Support/Pdf/SchedaAnagraficaData.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
 			count: 1
 			path: app/Support/Pdf/SchedaAnagraficaData.php

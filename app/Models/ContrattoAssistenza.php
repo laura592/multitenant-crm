@@ -43,10 +43,13 @@ class ContrattoAssistenza extends Model
         'machine_unit_id',
         'quote_id',
         'quote_product_id',
+        'descrizione',
         'tipo',
         'canone',
         'base_listino',
+        'configurazione',
         'decorrenza',
+        'proposta_inviata_il',
         'firmato_il',
         'doppia_firma',
         'copia_firmata_path',
@@ -59,28 +62,127 @@ class ContrattoAssistenza extends Model
     protected $casts = [
         'canone' => 'decimal:2',
         'base_listino' => 'decimal:2',
+        'configurazione' => 'array',
         'decorrenza' => 'date',
+        'proposta_inviata_il' => 'date',
         'firmato_il' => 'date',
         'doppia_firma' => 'boolean',
         'disdetto_il' => 'date',
         'fatturato_fino_al' => 'date',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $contratto) {
+            // La base di listino non si scrive a mano quando c'e' la
+            // configurazione: e' la somma delle sue voci, e due numeri che
+            // dicono la stessa cosa divergono al primo optional aggiunto.
+            // Senza configurazione resta quello che c'e' scritto: i
+            // contratti nati da una riga di preventivo portano gia' la loro
+            // base da li'.
+            if (filled($contratto->configurazione)) {
+                $contratto->base_listino = round(collect($contratto->configurazione)
+                    ->sum(fn ($voce) => (float) ($voce['prezzo'] ?? 0)), 2);
+            }
+
+            // Scelto il tipo, il canone segue la percentuale del contratto.
+            // Resta modificabile: gli artt. 8 e 9 lo legano al listino in
+            // vigore alla stipula, ma un canone concordato diverso e' una
+            // cosa che si scrive, non che si ricalcola.
+            if ($contratto->canone === null && $contratto->tipo !== null) {
+                $contratto->canone = $contratto->canoneDi((string) $contratto->tipo);
+            }
+        });
+    }
+
+    /**
+     * Le voci di listino su cui si calcola, pronte per la stampa.
+     *
+     * @return array<int, array{nome: string, prezzo: float, perche: string}>
+     */
+    public function voci(): array
+    {
+        return collect($this->configurazione ?? [])
+            ->filter(fn ($v) => filled($v['voce'] ?? null))
+            ->map(fn ($v) => [
+                'nome' => (string) $v['voce'],
+                'prezzo' => (float) ($v['prezzo'] ?? 0),
+                'perche' => (string) ($v['perche'] ?? 'fornitura'),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /** Quanto costerebbe questo contratto nel tipo dato, sulla base salvata. */
+    public function canoneDi(string $tipo): ?float
+    {
+        $base = (float) $this->base_listino;
+
+        return $base > 0 ? round($base * Tariffa::percentuale($tipo) / 100, 2) : null;
+    }
+
+    /**
+     * I due contratti possibili su questa macchina, da mettere a confronto
+     * prima di scegliere. E' la domanda per cui esiste la pagina: non
+     * "quanto costa il Full", ma "quanto costano tutti e due".
+     *
+     * @return array<string, array{tipo: string, nome: string, percentuale: float, canone: ?float}>
+     */
+    public function opzioni(): array
+    {
+        return collect(Tariffa::TIPI)
+            ->map(fn (array $t, string $tipo) => [
+                'tipo' => $tipo,
+                'nome' => $t['nome'],
+                'percentuale' => (float) $t['percentuale'],
+                'canone' => $this->canoneDi($tipo),
+            ])
+            ->all();
+    }
+
+    /**
+     * Una proposta, non ancora un contratto: il cliente non ha scelto.
+     *
+     * Si riconosce dal tipo mancante, non da una colonna di stato: il tipo
+     * LO sceglie il cliente rimandando indietro una delle due bozze.
+     */
+    public function proposta(): bool
+    {
+        return $this->tipo === null;
+    }
+
+    /**
+     * Solo per dire di che tipo e': BelongsToTenant la definisce gia' uguale,
+     * ma senza generici, e chi legge il tenant da qui — il testo della mail
+     * col nome dell'azienda, i destinatari in copia — si ritrova in mano un
+     * Model generico. Il trait stesso dice che la si puo' ridefinire.
+     *
+     * @return BelongsTo<Tenant, $this>
+     */
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    /** @return BelongsTo<Customer, $this> */
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
     }
 
+    /** @return BelongsTo<MachineUnit, $this> */
     public function machineUnit(): BelongsTo
     {
         return $this->belongsTo(MachineUnit::class);
     }
 
+    /** @return BelongsTo<Quote, $this> */
     public function quote(): BelongsTo
     {
         return $this->belongsTo(Quote::class);
     }
 
+    /** @return BelongsTo<QuoteProduct, $this> */
     public function quoteProduct(): BelongsTo
     {
         return $this->belongsTo(QuoteProduct::class);
@@ -150,6 +252,9 @@ class ContrattoAssistenza extends Model
     {
         return match (true) {
             $this->disdetto() => 'disdetto',
+            // Prima di tutto il resto: finche' il cliente non ha scelto fra
+            // Full ed Easy non c'e' un contratto di cui dire se scade.
+            $this->proposta() => $this->proposta_inviata_il ? 'proposto' : 'bozza',
             $this->esaurito() => 'terminato',
             $this->firmato_il === null => 'firma da registrare',
             $this->prossimaScadenza()->isBefore(now()->addDays(self::GIORNI_PREAVVISO)) => 'in scadenza',
@@ -165,7 +270,10 @@ class ContrattoAssistenza extends Model
      */
     public function daFatturare(): bool
     {
-        if ($this->disdetto() || $this->esaurito()) {
+        // Una proposta non si fattura: il cliente non ha ancora scelto, e un
+        // avviso "canone da fatturare" su una bozza manderebbe a chiedere
+        // soldi per un contratto che non esiste.
+        if ($this->disdetto() || $this->esaurito() || $this->proposta()) {
             return false;
         }
 
@@ -183,6 +291,8 @@ class ContrattoAssistenza extends Model
         // scartano solo quelli che non possono proprio esserci.
         return static::query()
             ->whereNull('disdetto_il')
+            // Le proposte restano fuori: senza tipo non c'e' canone.
+            ->whereNotNull('tipo')
             ->where('decorrenza', '<=', Carbon::now());
     }
 }

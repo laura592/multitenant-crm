@@ -9,7 +9,10 @@ class CreateContrattoAssistenza extends CreateRecord
 {
     protected static string $resource = ContrattoAssistenzaResource::class;
 
-    protected static ?string $title = 'Registra un contratto firmato';
+    // Non si registra piu' solo quello che e' tornato firmato: da
+    // qui nasce anche la proposta, con le due bozze da mandare
+    // (Laura, 04/12/2026).
+    protected static ?string $title = 'Nuovo contratto di assistenza';
 
     protected function getRedirectUrl(): string
     {

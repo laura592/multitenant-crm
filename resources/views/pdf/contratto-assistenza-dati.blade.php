@@ -71,7 +71,11 @@
                 @if($macchina?->sku)
                     <tr><td class="label">Codice:</td><td>{{ $macchina->sku }}</td></tr>
                 @endif
-                <tr><td class="label">Matricola:</td><td>______________________________</td></tr>
+                {{-- Stampata se la macchina e' censita; altrimenti resta la
+                     riga da riempire a penna, com'era quando il contratto
+                     nasceva da un preventivo e la macchina non esisteva
+                     ancora (04/12/2026). --}}
+                <tr><td class="label">Matricola:</td><td>{{ ($matricola ?? null) ?: '______________________________' }}</td></tr>
             </table>
         </div>
     </div>

@@ -2,11 +2,13 @@
 
 namespace App\Support\Assistenza;
 
+use App\Models\ContrattoAssistenza as Registrato;
 use App\Models\PriceList;
 use App\Models\QuoteProduct;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use setasign\Fpdi\PdfParser\StreamReader;
 use setasign\Fpdi\Tcpdf\Fpdi;
 
@@ -40,6 +42,98 @@ final class ContrattoAssistenzaPdf
             throw new \InvalidArgumentException('Su questa riga non c\'è un contratto di assistenza.');
         }
 
+        return self::componi(
+            $contratto,
+            self::paginaDati($rigaMacchina, $contratto),
+            $rigaMacchina->quote?->tenant_id,
+        );
+    }
+
+    /**
+     * Lo stesso contratto, ma partendo dal contratto registrato invece che
+     * da una riga di preventivo.
+     *
+     * Serve per le proposte: le macchine vendute da un rivenditore non hanno
+     * un preventivo nostro — la A400 di Menardi l'ha venduta EVO — e senza
+     * questa strada il contratto non si poteva stampare affatto (Laura,
+     * 04/12/2026). La configurazione delle voci di listino sta sul contratto
+     * stesso, quindi il conto e' lo stesso e il PDF e' identico.
+     */
+    public static function creaDaContratto(Registrato $contratto, string $tipo): string
+    {
+        $dati = self::contrattoCalcolato($contratto, $tipo);
+
+        return self::componi(
+            $dati,
+            Pdf::loadView('pdf.contratto-assistenza-dati', self::datiVistaDaContratto($contratto, $tipo, $dati))
+                ->setPaper('a4')
+                ->output(),
+            $contratto->tenant_id,
+        );
+    }
+
+    /** Come si chiama il file che scarica il cliente. */
+    public static function nomeFile(Registrato $contratto, string $tipo): string
+    {
+        $cliente = Str::slug((string) ($contratto->customer?->company_name ?: 'cliente'));
+
+        return 'contratto-'.Str::slug(ContrattoAssistenza::nome($tipo)).'-'.$cliente.'.pdf';
+    }
+
+    /**
+     * Il conto del canone come lo stampa la pagina dei dati, nella stessa
+     * forma che ContrattoAssistenza::dellaRiga() da' per i preventivi.
+     *
+     * @return array<string, mixed>
+     */
+    private static function contrattoCalcolato(Registrato $contratto, string $tipo): array
+    {
+        $voci = $contratto->voci();
+
+        return [
+            'tipo' => $tipo,
+            'nome' => ContrattoAssistenza::nome($tipo),
+            'percentuale' => ContrattoAssistenza::percentuale($tipo),
+            'voci' => collect($voci),
+            'base' => (float) $contratto->base_listino,
+            'canone' => $contratto->canoneDi($tipo) ?? 0.0,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $dati
+     * @return array<string, mixed>
+     */
+    private static function datiVistaDaContratto(Registrato $contratto, string $tipo, array $dati): array
+    {
+        $contratto->loadMissing(['customer', 'tenant', 'quote', 'machineUnit.product']);
+        $macchina = $contratto->machineUnit?->product;
+
+        return [
+            'contratto' => $dati,
+            'preventivo' => $contratto->quote,
+            'cliente' => $contratto->customer,
+            'tenant' => $contratto->tenant,
+            // Il modello a catalogo se la macchina e' censita; altrimenti
+            // l'oggetto scritto sul contratto, che e' sempre compilato.
+            'macchina' => $macchina ?? (object) ['name' => $contratto->descrizione, 'sku' => null],
+            'matricola' => $contratto->machineUnit?->serial_number,
+            'dalSecondoAnno' => ContrattoAssistenza::attivabileDalSecondoAnno($tipo),
+            // Senza una macchina a catalogo non si sa se e' una W3, e il
+            // trattamento acqua si chiede: meglio un avviso di troppo che un
+            // Full attivato su una macchina che non lo regge (art. 3).
+            'serveAcqua' => ContrattoAssistenza::serveTrattamentoAcqua($tipo, $macchina),
+            'data' => now(),
+        ];
+    }
+
+    /**
+     * La pagina dei dati davanti, il testo dell'ufficio dietro.
+     *
+     * @param  array<string, mixed>  $contratto
+     */
+    private static function componi(array $contratto, string $paginaDati, ?string $tenantId): string
+    {
         $pdf = new Fpdi('P', 'mm', 'A4');
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);
@@ -48,8 +142,8 @@ final class ContrattoAssistenzaPdf
         $pdf->SetTitle('Contratto '.$contratto['nome']);
         $pdf->SetCreator('Alex CRM');
 
-        self::accoda($pdf, StreamReader::createByString(self::paginaDati($rigaMacchina, $contratto)));
-        $modello = self::modello($contratto['tipo'], $rigaMacchina->quote?->tenant_id)
+        self::accoda($pdf, StreamReader::createByString($paginaDati));
+        $modello = self::modello($contratto['tipo'], $tenantId)
             ?? throw new ModelloContrattoMancante($contratto['nome']);
 
         self::accoda($pdf, $modello);
