@@ -213,70 +213,42 @@ class ContrattoAssistenzaResource extends Resource
                         ->helperText('Come comparirà sul contratto, es. "Franke A400 FM CM con unità di raffreddamento SU05 CM".')
                         ->maxLength(255)
                         ->columnSpanFull(),
+                    // Elementi e sotto-elementi, come le righe di un
+                    // preventivo: la macchina e', sotto di lei, le sue
+                    // opzioni (Laura, 04/12/2026). Prima era una lista
+                    // piatta in cui la macchina e un paio di piedini
+                    // stavano sullo stesso piano, e di una configurazione
+                    // da sette voci non si capiva piu' com'era fatta.
                     Forms\Components\Repeater::make('configurazione')
-                        ->label('Voci a listino')
-                        ->addActionLabel('Aggiungi una voce')
-                        ->columns(12)
+                        ->label('Macchine')
+                        ->addActionLabel('Aggiungi una macchina')
                         // Senza, il confronto fra i due canoni in cima non
                         // si aggiorna mentre si compila: Filament ricalcola i
                         // Placeholder solo quando qualcosa e' live.
                         ->live()
                         ->defaultItems(0)
-                        // Sei voci aperte sono sei blocchi da quattro campi:
-                        // in modifica si cerca un numero, non si ricompila
-                        // tutto. Chiuse mostrano "voce — € prezzo" su una
-                        // riga sola. In creazione restano aperte, perche'
-                        // lì si sta scrivendo.
                         ->collapsible()
                         ->collapsed(fn (string $operation): bool => $operation === 'edit')
-                        ->itemLabel(fn (array $state): ?string => filled($state['voce'] ?? null)
-                            ? $state['voce'].' — € '.number_format((float) ($state['prezzo'] ?? 0), 2, ',', '.')
-                            : null)
+                        ->itemLabel(fn (array $state): ?string => static::etichettaMacchina($state))
                         ->schema([
-                            // Pescare dal catalogo evita di ribattere nome e
-                            // prezzo, ma la voce resta una COPIA: un listino
-                            // aggiornato non deve cambiare il conto di un
-                            // contratto gia' firmato (artt. 8 e 9: la base e'
-                            // quella in vigore alla stipula).
-                            Forms\Components\Select::make('product_id')
-                                ->label('Dal catalogo')
-                                ->options(fn () => static::catalogo())
-                                ->searchable()
+                            Forms\Components\Grid::make(12)->schema(static::campiVoce(macchina: true)),
+                            // Le opzioni della macchina sopra. Annidato e
+                            // non una colonna "appartiene a": chi guarda
+                            // deve vedere la gerarchia, non ricostruirla.
+                            Forms\Components\Repeater::make('opzioni')
+                                ->label('Opzioni di questa macchina')
+                                ->addActionLabel('Aggiungi un\'opzione')
                                 ->live()
-                                ->afterStateUpdated(function ($state, Forms\Set $set) {
-                                    $prodotto = $state ? Product::query()->find($state) : null;
-
-                                    if (! $prodotto) {
-                                        return;
-                                    }
-
-                                    $set('voce', $prodotto->name);
-                                    $set('prezzo', (float) ($prodotto->getCurrentPrice()->price ?? 0));
-                                    $set('perche', $prodotto->type === Product::TYPE_MACHINE
-                                        ? 'macchina'
-                                        : (Tariffa::eSistemaLatte($prodotto) ? 'sistema latte' : 'optional'));
-                                })
-                                ->columnSpan(4),
-                            Forms\Components\TextInput::make('voce')
-                                ->label('Voce')
-                                ->required()
-                                ->columnSpan(4),
-                            Forms\Components\Select::make('perche')
-                                ->label('Rientra come')
-                                ->options([
-                                    'macchina' => 'Macchina',
-                                    'sistema latte' => 'Sistema latte',
-                                    'optional' => 'Optional',
+                                ->defaultItems(0)
+                                ->collapsible()
+                                ->collapsed(fn (string $operation): bool => $operation === 'edit')
+                                ->itemLabel(fn (array $state): ?string => filled($state['voce'] ?? null)
+                                    ? $state['voce'].' — € '.number_format((float) ($state['prezzo'] ?? 0), 2, ',', '.')
+                                    : null)
+                                ->schema([
+                                    Forms\Components\Grid::make(12)->schema(static::campiVoce(macchina: false)),
                                 ])
-                                ->default('optional')
-                                ->columnSpan(2),
-                            Forms\Components\TextInput::make('prezzo')
-                                ->label('Listino')
-                                ->numeric()
-                                ->prefix('€')
-                                ->required()
-                                ->live(onBlur: true)
-                                ->columnSpan(2),
+                                ->columnSpanFull(),
                         ])
                         ->columnSpanFull(),
                 ]),
@@ -906,16 +878,108 @@ class ContrattoAssistenzaResource extends Resource
             ->all();
     }
 
-    /** La base di listino mentre si compila: la somma delle voci elencate. */
+    /**
+     * I quattro campi di una voce, uguali per la macchina e per le sue
+     * opzioni: un solo posto da correggere quando cambiano.
+     *
+     * @return array<int, Forms\Components\Component>
+     */
+    protected static function campiVoce(bool $macchina): array
+    {
+        return [
+            // Pescare dal catalogo evita di ribattere nome e prezzo, ma la
+            // voce resta una COPIA: un listino aggiornato non deve cambiare
+            // il conto di un contratto gia' firmato (artt. 8 e 9: la base e'
+            // quella in vigore alla stipula).
+            Forms\Components\Select::make('product_id')
+                ->label('Dal catalogo')
+                ->options(fn () => static::catalogo())
+                ->searchable()
+                ->live()
+                ->afterStateUpdated(function ($state, Forms\Set $set) {
+                    $prodotto = $state ? Product::query()->find($state) : null;
+
+                    if (! $prodotto) {
+                        return;
+                    }
+
+                    $set('voce', $prodotto->name);
+                    $set('prezzo', (float) ($prodotto->getCurrentPrice()->price ?? 0));
+                    $set('perche', $prodotto->type === Product::TYPE_MACHINE
+                        ? 'macchina'
+                        : (Tariffa::eSistemaLatte($prodotto) ? 'sistema latte' : 'optional'));
+                })
+                ->columnSpan(4),
+            Forms\Components\TextInput::make('voce')
+                ->label($macchina ? 'Macchina' : 'Voce')
+                ->required()
+                ->columnSpan(4),
+            Forms\Components\Select::make('perche')
+                ->label('Rientra come')
+                ->options([
+                    'macchina' => 'Macchina',
+                    'sistema latte' => 'Sistema latte',
+                    'optional' => 'Optional',
+                ])
+                ->default($macchina ? 'macchina' : 'optional')
+                ->columnSpan(2),
+            Forms\Components\TextInput::make('prezzo')
+                ->label('Listino')
+                ->numeric()
+                ->prefix('€')
+                ->required()
+                ->live(onBlur: true)
+                ->columnSpan(2),
+        ];
+    }
+
+    /**
+     * L'etichetta di una macchina chiusa: quanto vale lei con tutte le sue
+     * opzioni, perche' e' il numero che si cerca scorrendo l'elenco.
+     *
+     * @param  array<string, mixed>  $stato
+     */
+    protected static function etichettaMacchina(array $stato): ?string
+    {
+        if (blank($stato['voce'] ?? null)) {
+            return null;
+        }
+
+        $opzioni = array_filter((array) ($stato['opzioni'] ?? []));
+        $totale = (float) ($stato['prezzo'] ?? 0)
+            + collect($opzioni)->sum(fn ($o) => (float) ($o['prezzo'] ?? 0));
+
+        return $stato['voce']
+            .' — € '.number_format($totale, 2, ',', '.')
+            .($opzioni === [] ? '' : ' · '.count($opzioni).' '.(count($opzioni) === 1 ? 'opzione' : 'opzioni'));
+    }
+
+    /**
+     * La base di listino mentre si compila: macchine piu' le loro opzioni.
+     *
+     * Legge l'albero cosi' com'e' nel modulo, non dal record salvato: i due
+     * canoni in cima devono muoversi mentre si aggiunge una voce, non dopo
+     * aver premuto Salva.
+     */
     protected static function base(Forms\Get $get): float
     {
-        $voci = array_filter((array) $get('configurazione'));
+        $macchine = array_filter((array) $get('configurazione'));
 
-        if ($voci === []) {
+        if ($macchine === []) {
             return (float) $get('base_listino');
         }
 
-        return round(collect($voci)->sum(fn ($v) => (float) ($v['prezzo'] ?? 0)), 2);
+        $totale = 0.0;
+
+        foreach ($macchine as $macchina) {
+            $totale += (float) ($macchina['prezzo'] ?? 0);
+
+            foreach (array_filter((array) ($macchina['opzioni'] ?? [])) as $opzione) {
+                $totale += (float) ($opzione['prezzo'] ?? 0);
+            }
+        }
+
+        return round($totale, 2);
     }
 
     /**

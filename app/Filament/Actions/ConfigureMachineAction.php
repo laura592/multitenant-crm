@@ -173,12 +173,10 @@ class ConfigureMachineAction
                 // la riga morta nel browser. Scriverlo serve comunque a se
                 // stesso: dice da quale articolo a catalogo viene la voce,
                 // mentre nome e prezzo restano la COPIA del listino di oggi.
-                $voci = [[
-                    'product_id' => $macchina->id,
-                    'voce' => $macchina->name,
-                    'perche' => 'macchina',
-                    'prezzo' => round((float) ($macchina->getCurrentPrice()->price ?? 0), 2),
-                ]];
+                // Elementi e sotto-elementi, come le righe del preventivo:
+                // la macchina, e dentro di lei le sue opzioni (Laura,
+                // 04/12/2026).
+                $opzioni = [];
 
                 foreach (Product::whereIn('id', $selezionate)->orderBy('name')->get() as $opzione) {
                     // La manodopera resta fuori: nessuno dei due contratti
@@ -189,7 +187,7 @@ class ConfigureMachineAction
                         continue;
                     }
 
-                    $voci[] = [
+                    $opzioni[] = [
                         'product_id' => $opzione->id,
                         'voce' => $opzione->name,
                         'perche' => ContrattoAssistenza::eSistemaLatte($opzione) ? 'sistema latte' : 'optional',
@@ -197,10 +195,24 @@ class ConfigureMachineAction
                     ];
                 }
 
+                $voci = [[
+                    'product_id' => $macchina->id,
+                    'voce' => $macchina->name,
+                    'perche' => 'macchina',
+                    'prezzo' => round((float) ($macchina->getCurrentPrice()->price ?? 0), 2),
+                    'opzioni' => $opzioni,
+                ]];
+
+                // Per il conto e per gli avvisi la gerarchia non serve.
+                $tutte = collect($voci)->flatMap(fn (array $m) => [
+                    ['voce' => $m['voce'], 'prezzo' => $m['prezzo']],
+                    ...$m['opzioni'],
+                ]);
+
                 $set('configurazione', $voci);
                 $set('descrizione', $macchina->name);
 
-                $senzaPrezzo = collect($voci)->where('prezzo', '<=', 0)->pluck('voce');
+                $senzaPrezzo = $tutte->where('prezzo', '<=', 0)->pluck('voce');
 
                 if ($senzaPrezzo->isNotEmpty()) {
                     // Una voce a zero non si nota nel totale, ma abbassa il
@@ -217,8 +229,8 @@ class ConfigureMachineAction
                 }
 
                 Notification::make()
-                    ->title('Configurazione presa: '.count($voci).' voci, € '
-                        .number_format(collect($voci)->sum('prezzo'), 2, ',', '.').' di listino')
+                    ->title('Configurazione presa: '.$tutte->count().' voci, € '
+                        .number_format($tutte->sum('prezzo'), 2, ',', '.').' di listino')
                     ->success()
                     ->send();
             });

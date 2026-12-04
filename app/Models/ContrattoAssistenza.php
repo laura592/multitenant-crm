@@ -81,8 +81,12 @@ class ContrattoAssistenza extends Model
             // contratti nati da una riga di preventivo portano gia' la loro
             // base da li'.
             if (filled($contratto->configurazione)) {
-                $contratto->base_listino = round(collect($contratto->configurazione)
-                    ->sum(fn ($voce) => (float) ($voce['prezzo'] ?? 0)), 2);
+                // Somma attraverso voci(), che appiattisce macchina e
+                // opzioni annidate: due modi di percorrere la stessa
+                // struttura prima o poi contano cose diverse.
+                $contratto->base_listino = round(
+                    collect($contratto->voci())->sum('prezzo'), 2
+                );
             }
 
             // Scelto il tipo, il canone segue la percentuale del contratto.
@@ -96,21 +100,51 @@ class ContrattoAssistenza extends Model
     }
 
     /**
-     * Le voci di listino su cui si calcola, pronte per la stampa.
+     * Le voci di listino su cui si calcola, in fila e pronte per la stampa.
      *
-     * @return array<int, array{nome: string, prezzo: float, perche: string}>
+     * La configurazione e' ANNIDATA come le righe di un preventivo: ogni
+     * elemento e' una macchina, e sotto di se' ha le proprie opzioni
+     * (Laura, 04/12/2026: "elementi e sotto elementi"). Chi deve sommare o
+     * stampare non vuole l'albero, vuole l'elenco: lo appiattisce qui, cosi'
+     * il PDF e il canone non sanno nemmeno che la struttura e' cambiata.
+     *
+     * Regge anche la forma piatta di prima: un elemento senza `opzioni` e'
+     * semplicemente una voce sola. Serve ai contratti scritti prima del
+     * 04/12/2026 e a chi aggiunge una voce sciolta a mano.
+     *
+     * @return array<int, array{nome: string, prezzo: float, perche: string, figlia: bool}>
      */
     public function voci(): array
     {
-        return collect($this->configurazione ?? [])
-            ->filter(fn ($v) => filled($v['voce'] ?? null))
-            ->map(fn ($v) => [
-                'nome' => (string) $v['voce'],
-                'prezzo' => (float) ($v['prezzo'] ?? 0),
-                'perche' => (string) ($v['perche'] ?? 'fornitura'),
-            ])
-            ->values()
-            ->all();
+        $fuori = [];
+
+        foreach ($this->configurazione ?? [] as $elemento) {
+            if (filled($elemento['voce'] ?? null)) {
+                $fuori[] = static::voce($elemento, 'macchina', false);
+            }
+
+            foreach ($elemento['opzioni'] ?? [] as $opzione) {
+                if (filled($opzione['voce'] ?? null)) {
+                    $fuori[] = static::voce($opzione, 'optional', true);
+                }
+            }
+        }
+
+        return $fuori;
+    }
+
+    /**
+     * @param  array<string, mixed>  $riga
+     * @return array{nome: string, prezzo: float, perche: string, figlia: bool}
+     */
+    protected static function voce(array $riga, string $perDifetto, bool $figlia): array
+    {
+        return [
+            'nome' => (string) $riga['voce'],
+            'prezzo' => (float) ($riga['prezzo'] ?? 0),
+            'perche' => (string) ($riga['perche'] ?? $perDifetto),
+            'figlia' => $figlia,
+        ];
     }
 
     /** Quanto costerebbe questo contratto nel tipo dato, sulla base salvata. */
