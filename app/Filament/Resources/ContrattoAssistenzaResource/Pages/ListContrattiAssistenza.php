@@ -15,12 +15,14 @@ class ListContrattiAssistenza extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
-            // Si crea a mano solo per i contratti vecchi, quelli firmati
-            // prima che questa pagina esistesse. La strada normale e'
+            // Diceva "Registra un contratto gia' firmato": era vero finche'
+            // il contratto nasceva solo al rientro della carta. Da qui ora
+            // nasce soprattutto la proposta, con le due bozze da mandare
+            // (Laura, 04/12/2026). Resta valida anche l'altra strada:
             // l'azione "Contratto firmato" sulla riga della macchina nel
             // preventivo, che porta qui dentro i dati gia' compilati.
             Actions\CreateAction::make()
-                ->label('Registra un contratto già firmato'),
+                ->label('Nuovo contratto'),
         ];
     }
 }

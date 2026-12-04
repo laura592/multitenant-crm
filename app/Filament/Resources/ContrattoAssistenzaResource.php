@@ -432,6 +432,12 @@ class ContrattoAssistenzaResource extends Resource
                         'disdetto', 'terminato' => 'gray',
                         'bozza' => 'gray',
                         'proposto' => 'info',
+                        // "firma da registrare" cadeva nel default e usciva
+                        // rosso acceso, forte come un errore: ma e' solo un
+                        // contratto rientrato a cui manca una data, non un
+                        // guaio. Il rosso resta per gli stati imprevisti,
+                        // che a quel punto un guaio lo sono davvero.
+                        'firma da registrare' => 'warning',
                         default => 'danger',
                     }),
                 // Quello che resta da fare su quella riga, detto a parole e
