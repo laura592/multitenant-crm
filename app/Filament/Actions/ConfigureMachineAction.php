@@ -124,6 +124,107 @@ class ConfigureMachineAction
     }
 
     /**
+     * Lo stesso wizard, ma per riempire la configurazione di un CONTRATTO
+     * di assistenza invece delle righe di un preventivo.
+     *
+     * Laura: "la macchina non sta funzionando a composizioni come i
+     * preventivi" (04/12/2026). Sul contratto le voci si scrivevano una per
+     * una, mentre qui accanto c'e' gia' un configuratore che conosce gli
+     * slot, i vincoli e i prezzi: ribatterlo avrebbe voluto dire due
+     * cataloghi che prima o poi dicono cose diverse.
+     *
+     * Non scrive righe di preventivo: traduce la selezione nelle voci di
+     * listino del contratto (nome, perche' rientra, prezzo). Resta una
+     * COPIA, come le righe del preventivo: il canone e' legato al listino
+     * in vigore alla stipula (artt. 8 e 9), non a quello di domani.
+     *
+     * Lo sconto di configurazione non si guarda: il canone si calcola sul
+     * listino ufficiale Franke, non sul prezzo scontato.
+     */
+    public static function perContratto(): Forms\Components\Actions\Action
+    {
+        return Forms\Components\Actions\Action::make('configuraMacchinaContratto')
+            ->label('Configura macchina')
+            ->icon('heroicon-o-cog-6-tooth')
+            ->modalWidth('3xl')
+            ->modalHeading('Configura la macchina del contratto')
+            ->modalSubmitActionLabel('Usa questa configurazione')
+            ->skippableSteps()
+            ->steps(static::buildSteps())
+            ->action(function (array $data, Forms\Set $set) {
+                $macchina = Product::find($data['machine_product_id'] ?? null);
+
+                if (! $macchina) {
+                    Notification::make()->title('Nessuna macchina selezionata')->danger()->send();
+
+                    return;
+                }
+
+                $selezionate = static::resolveAndValidateSelection($macchina, $data);
+
+                if ($selezionate === null) {
+                    return;
+                }
+
+                // product_id c'e' su OGNI voce, anche qui: e' il campo "Dal
+                // catalogo" della riga del repeater, e una voce senza quella
+                // chiave arrivava a Livewire incompleta ("property
+                // data.configurazione.0.product_id cannot be found"), lasciando
+                // la riga morta nel browser. Scriverlo serve comunque a se
+                // stesso: dice da quale articolo a catalogo viene la voce,
+                // mentre nome e prezzo restano la COPIA del listino di oggi.
+                $voci = [[
+                    'product_id' => $macchina->id,
+                    'voce' => $macchina->name,
+                    'perche' => 'macchina',
+                    'prezzo' => round((float) ($macchina->getCurrentPrice()->price ?? 0), 2),
+                ]];
+
+                foreach (Product::whereIn('id', $selezionate)->orderBy('name')->get() as $opzione) {
+                    // La manodopera resta fuori: nessuno dei due contratti
+                    // la nomina fra le voci del calcolo, e l'installazione
+                    // di PRV-2026-0133 gonfiava il canone di 150 euro
+                    // l'anno prima che la si escludesse (01/12/2026).
+                    if (! $opzione->faCanone()) {
+                        continue;
+                    }
+
+                    $voci[] = [
+                        'product_id' => $opzione->id,
+                        'voce' => $opzione->name,
+                        'perche' => ContrattoAssistenza::eSistemaLatte($opzione) ? 'sistema latte' : 'optional',
+                        'prezzo' => round((float) ($opzione->getCurrentPrice()->price ?? 0), 2),
+                    ];
+                }
+
+                $set('configurazione', $voci);
+                $set('descrizione', $macchina->name);
+
+                $senzaPrezzo = collect($voci)->where('prezzo', '<=', 0)->pluck('voce');
+
+                if ($senzaPrezzo->isNotEmpty()) {
+                    // Una voce a zero non si nota nel totale, ma abbassa il
+                    // canone per sempre: meglio dirlo subito.
+                    Notification::make()
+                        ->title('Configurazione presa, ma attenzione')
+                        ->body('Queste voci non hanno un prezzo a listino e contano zero nel canone: '
+                            .$senzaPrezzo->implode(', '))
+                        ->warning()
+                        ->persistent()
+                        ->send();
+
+                    return;
+                }
+
+                Notification::make()
+                    ->title('Configurazione presa: '.count($voci).' voci, € '
+                        .number_format(collect($voci)->sum('prezzo'), 2, ',', '.').' di listino')
+                    ->success()
+                    ->send();
+            });
+    }
+
+    /**
      * @return array<int, Step>
      */
     protected static function buildSteps(): array
