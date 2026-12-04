@@ -86,8 +86,59 @@ class ContrattoAssistenzaResource extends Resource
     public static function form(Form $form): Form
     {
         return $form->schema([
+            // La stessa striscia che apre il preventivo (QuoteResource::form).
+            // Laura: "dovrebbe assomigliare di piu' alla pagina dei
+            // preventivi" (04/12/2026). Non e' una questione di gusto: su
+            // un contratto si entra per sapere a colpo d'occhio di chi e',
+            // su che macchina, a che punto e' e quanto vale -- e finora
+            // bisognava leggersi tutta la pagina per metterlo insieme.
+            //
+            // Qui dentro ci sta anche il confronto fra i due canoni, che
+            // prima stava piu' in basso: e' l'unica cosa che si guarda
+            // davvero, e ripeterla in due punti della stessa pagina
+            // sarebbe scriverla due volte.
+            Forms\Components\Section::make('Panoramica rapida')
+                ->columns(5)
+                ->columnSpanFull()
+                ->extraAttributes([
+                    'class' => 'fi-quick-overview rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 via-white to-sky-50 shadow-sm',
+                ])
+                ->schema([
+                    Forms\Components\Placeholder::make('riepilogo_cliente')
+                        ->label('Cliente')
+                        ->content(fn (?ContrattoAssistenza $record, Forms\Get $get) => static::nomeCliente($record, $get)),
+                    Forms\Components\Placeholder::make('riepilogo_macchina')
+                        ->label('Macchina')
+                        ->content(fn (?ContrattoAssistenza $record, Forms\Get $get) => new HtmlString(
+                            e($get('descrizione') ?: '—')
+                            .($record?->machineUnit?->serial_number
+                                ? '<br><span style="opacity:.65;font-size:.75rem;">matricola '.e($record->machineUnit->serial_number).'</span>'
+                                : '')
+                        )),
+                    Forms\Components\Placeholder::make('riepilogo_stato')
+                        ->label('Stato')
+                        ->content(fn (?ContrattoAssistenza $record) => new HtmlString(
+                            '<span class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">'
+                            .e($record ? ucfirst($record->stato()) : 'Nuovo')
+                            .'</span>'
+                        )),
+                    Forms\Components\Placeholder::make('riepilogo_base')
+                        ->label('Base di listino')
+                        ->content(fn (Forms\Get $get) => new HtmlString(
+                            '<span class="text-lg font-bold text-primary-600 dark:text-primary-400">'
+                            .(static::base($get) > 0 ? '€ '.number_format(static::base($get), 2, ',', '.') : '—')
+                            .'</span>'
+                        )),
+                    Forms\Components\Placeholder::make('riepilogo_canoni')
+                        ->label('Canone annuo')
+                        ->content(fn (Forms\Get $get) => static::canoni($get)),
+                ]),
+
             Forms\Components\Section::make('Di chi e di che macchina')
                 ->columns(2)
+                ->extraAttributes([
+                    'class' => 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950',
+                ])
                 ->schema([
                     Forms\Components\Select::make('customer_id')
                         ->label('Cliente')
@@ -136,6 +187,9 @@ class ContrattoAssistenzaResource extends Resource
             // programma (Laura, 04/12/2026). Come nel noleggio operativo, il
             // numero si ricostruisce dagli ingredienti.
             Forms\Components\Section::make('Com\'è fatta la macchina')
+                ->extraAttributes([
+                    'class' => 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950',
+                ])
                 ->description('Le voci del listino ufficiale Franke su cui si calcola il canone. La loro somma è la base di listino.')
                 ->schema([
                     Forms\Components\TextInput::make('descrizione')
@@ -147,7 +201,7 @@ class ContrattoAssistenzaResource extends Resource
                         ->label('Voci a listino')
                         ->addActionLabel('Aggiungi una voce')
                         ->columns(12)
-                        // Senza, il confronto fra i due canoni qui sotto non
+                        // Senza, il confronto fra i due canoni in cima non
                         // si aggiorna mentre si compila: Filament ricalcola i
                         // Placeholder solo quando qualcosa e' live.
                         ->live()
@@ -213,14 +267,16 @@ class ContrattoAssistenzaResource extends Resource
 
             Forms\Components\Section::make('I due contratti')
                 ->columns(3)
+                ->extraAttributes([
+                    'class' => 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950',
+                ])
                 ->schema([
-                    // Il confronto e' il motivo per cui si apre questa
-                    // pagina: non "quanto costa il Full", ma quanto costano
-                    // tutti e due, sulla stessa macchina.
-                    Forms\Components\Placeholder::make('confronto')
-                        ->label('Quanto costano, su questa configurazione')
-                        ->content(fn (Forms\Get $get) => static::confronto($get))
-                        ->columnSpanFull(),
+                    // Il confronto fra i due canoni NON sta piu' qui: e' la
+                    // prima cosa che si guarda, quindi e' salito nella
+                    // Panoramica rapida in cima. Tenerlo anche qui vorrebbe
+                    // dire scrivere lo stesso numero due volte nella stessa
+                    // pagina, ed e' il difetto che l'avevamo gia' tolto
+                    // dalla scheda del preventivo.
                     Forms\Components\Select::make('tipo')
                         ->label('Tipo')
                         ->helperText('Vuoto se sono partite tutte e due le bozze e il cliente deve ancora scegliere. Finché non c\'è una firma il canone non si fattura comunque.')
@@ -245,13 +301,17 @@ class ContrattoAssistenzaResource extends Resource
                         ->numeric()
                         ->prefix('€')
                         ->required(fn (Forms\Get $get): bool => filled($get('tipo'))),
+                    // Con le voci elencate non si vede: il totale sta in
+                    // cima, in evidenza, e qui restava una casella grigia
+                    // che ripeteva lo stesso numero senza potersi toccare.
+                    // Nascosta non si perde: il modello la ricalcola dalla
+                    // configurazione a ogni salvataggio.
                     Forms\Components\TextInput::make('base_listino')
                         ->label('Base di listino')
-                        ->helperText('La somma delle voci qui sopra. Si può scrivere a mano solo se non se ne elenca nessuna.')
+                        ->helperText('Senza voci elencate la si scrive a mano.')
                         ->numeric()
                         ->prefix('€')
-                        ->disabled(fn (Forms\Get $get): bool => filled(array_filter((array) $get('configurazione'))))
-                        ->dehydrated(),
+                        ->visible(fn (Forms\Get $get): bool => blank(array_filter((array) $get('configurazione')))),
                     Forms\Components\DatePicker::make('decorrenza')
                         ->label('Decorrenza')
                         ->helperText('La data di attivazione: da qui partono l\'anno di contratto e tutti i rinnovi.')
@@ -275,6 +335,9 @@ class ContrattoAssistenzaResource extends Resource
 
             Forms\Components\Section::make('Vita del contratto')
                 ->columns(3)
+                ->extraAttributes([
+                    'class' => 'rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950',
+                ])
                 ->schema([
                     Forms\Components\DatePicker::make('fatturato_fino_al')
                         ->label('Canone fatturato fino al')
@@ -298,56 +361,71 @@ class ContrattoAssistenzaResource extends Resource
     {
         return $table
             ->defaultSort('decorrenza', 'desc')
+            // Quattro colonne al posto di undici. Le undici non ci stavano:
+            // a schermo intero lo Stato era gia' tagliato a meta' e le tre
+            // spunte, i pulsanti e tutto il resto finivano oltre il bordo —
+            // cioe' proprio le cose per cui si apre questa pagina. Il
+            // criterio e' quello dei noleggi: una colonna per ogni domanda
+            // che ci si fa scorrendo l'elenco (chi e', quanto vale, a che
+            // punto e', cosa devo fare), e il contorno accorpato nella
+            // description sotto la colonna principale invece che in colonne
+            // sue (Laura, 04/12/2026).
             ->columns([
+                // Cliente, macchina e matricola sono l'identita' della riga:
+                // una cosa sola, non tre colonne. Niente ->wrap() per la
+                // stessa ragione dei noleggi: "Hotel Rose & Crown Societa' a
+                // Responsabilita' Limitata Semplificata" si spezzava su sei
+                // righe e da sola decideva l'altezza di tutta la riga.
                 Tables\Columns\TextColumn::make('customer.company_name')
                     ->label('Cliente')
+                    ->weight('medium')
                     ->formatStateUsing(fn (?string $state) => DisplayName::titleCase($state) ?: $state)
-                    ->wrap()
-                    ->searchable()
-                    ->sortable(),
-                Tables\Columns\TextColumn::make('machineUnit.serial_number')
-                    ->label('Matricola')
-                    ->placeholder('—')
-                    ->searchable(),
-                Tables\Columns\TextColumn::make('descrizione')
-                    ->label('Oggetto')
-                    ->limit(34)
-                    ->tooltip(fn (ContrattoAssistenza $record) => $record->descrizione)
-                    ->placeholder('—')
-                    ->toggleable(),
-                // Nullo finche' il cliente non sceglie: una proposta e' due
-                // contratti, non uno.
-                Tables\Columns\TextColumn::make('tipo')
-                    ->label('Tipo')
-                    ->badge()
-                    ->placeholder('da scegliere')
-                    ->formatStateUsing(fn (?string $state) => $state ? Tariffa::nome($state) : null)
-                    ->color(fn (?string $state) => $state === Tariffa::FULL ? 'success' : 'gray'),
+                    ->limit(30)
+                    ->tooltip(fn (ContrattoAssistenza $record) => static::perEsteso($record))
+                    ->description(fn (ContrattoAssistenza $record) => static::oggetto($record))
+                    ->sortable()
+                    // Si cerca quello che si legge: oggetto e matricola non
+                    // hanno piu' una colonna, ma restano cercabili da qui,
+                    // perche' la matricola e' il modo in cui un contratto si
+                    // ritrova quando chiama il tecnico.
+                    ->searchable(query: fn (Builder $query, string $search) => $query
+                        ->whereHas('customer', fn ($q) => $q->where('company_name', 'like', '%'.$search.'%'))
+                        ->orWhere('descrizione', 'like', '%'.$search.'%')
+                        ->orWhereHas('machineUnit', fn ($q) => $q->where('serial_number', 'like', '%'.$search.'%'))),
+                // Il numero che conta cambia col momento del contratto: a
+                // tipo scelto e' il canone, su una proposta e' la base di
+                // listino — l'unico importo che esiste finche' il cliente non
+                // decide. Prima la colonna Canone restava vuota proprio sulle
+                // righe che saranno la maggioranza, e i 14.465 euro su cui si
+                // sta trattando non si leggevano da nessuna parte.
                 Tables\Columns\TextColumn::make('canone')
-                    ->label('Canone')
-                    ->money('EUR')
+                    ->label('Canone annuo')
+                    // "da scegliere" e' lo stato, non un ->placeholder():
+                    // Filament il placeholder lo mette AL POSTO della cella,
+                    // descrizione compresa, e la base di listino sulle
+                    // proposte — l'unica cosa che su quelle righe c'e' — non
+                    // si vedeva piu'.
+                    ->state(fn (ContrattoAssistenza $record) => $record->canone === null
+                        ? 'da scegliere'
+                        : static::euro((float) $record->canone))
+                    ->color(fn (ContrattoAssistenza $record) => $record->canone === null ? 'gray' : null)
+                    ->description(fn (ContrattoAssistenza $record) => static::sottoCanone($record))
                     ->sortable(),
-                Tables\Columns\TextColumn::make('decorrenza')
-                    ->label('Dal')
-                    ->date('d/m/Y')
-                    ->sortable(),
-                // Non e' una colonna del database: la scadenza si calcola
-                // sempre dalla decorrenza, perche' una data salvata e non
-                // aggiornata al primo rinnovo fa fatturare un contratto
-                // scaduto.
-                Tables\Columns\TextColumn::make('prossima_scadenza')
-                    ->label('Prossimo rinnovo')
-                    ->state(fn (ContrattoAssistenza $record) => $record->disdetto() || $record->esaurito()
-                        ? null
-                        : $record->prossimaScadenza()->format('d/m/Y'))
-                    ->placeholder('—')
-                    ->description(fn (ContrattoAssistenza $record) => $record->esaurito()
-                        ? 'quinto anno compiuto'
-                        : ($record->disdetto() ? 'disdetto' : 'anno '.$record->annoInCorso())),
+                // Un badge solo. Prima ce n'erano due — tipo e stato — e si
+                // facevano concorrenza: "Full-Service" in verde accanto a
+                // "proposto" diceva che era tutto a posto su un contratto che
+                // nessuno aveva firmato. Il tipo adesso sta sotto il canone,
+                // dove serve a spiegare l'importo.
                 Tables\Columns\TextColumn::make('stato')
                     ->label('Stato')
                     ->badge()
                     ->state(fn (ContrattoAssistenza $record) => $record->stato())
+                    // Sotto, la data che quello stato rende importante. La
+                    // colonna "Prossimo rinnovo" e' sparita qui dentro: da
+                    // sola scriveva una scadenza e un "anno 1" anche sulle
+                    // bozze, cioe' annunciava il rinnovo di un contratto che
+                    // non esiste ancora.
+                    ->description(fn (ContrattoAssistenza $record) => static::sottoStato($record))
                     ->color(fn (string $state) => match ($state) {
                         'attivo' => 'success',
                         'in scadenza' => 'warning',
@@ -356,26 +434,64 @@ class ContrattoAssistenzaResource extends Resource
                         'proposto' => 'info',
                         default => 'danger',
                     }),
-                Tables\Columns\IconColumn::make('da_fatturare')
-                    ->label('Canone da fatturare')
-                    ->state(fn (ContrattoAssistenza $record) => $record->daFatturare())
-                    ->boolean()
-                    ->trueIcon('heroicon-o-exclamation-circle')
-                    ->falseIcon('heroicon-o-check-circle')
-                    ->trueColor('warning')
-                    ->falseColor('gray'),
-                Tables\Columns\IconColumn::make('copia_firmata_path')
-                    ->label('Copia firmata')
-                    ->state(fn (ContrattoAssistenza $record) => filled($record->copia_firmata_path))
-                    ->boolean()
-                    ->toggleable(),
-                Tables\Columns\IconColumn::make('doppia_firma')
-                    ->label('2ª firma')
-                    ->tooltip('Il riquadro degli artt. 1341-1342: senza, il rinnovo automatico non è opponibile.')
-                    ->boolean()
-                    ->toggleable(),
+                // Quello che resta da fare su quella riga, detto a parole e
+                // in un posto solo. Prima erano tre colonne di icone —
+                // canone da fatturare, copia firmata, 2ª firma — cioe' tre
+                // spunte da decodificare, e due di quelle su una proposta non
+                // vogliono dire niente: non c'e' ancora una firma di cui
+                // chiedere la copia. Il canone sta sopra perche' sono soldi
+                // non fatturati; le carte si sistemano con calma.
+                Tables\Columns\TextColumn::make('da_fare')
+                    ->label('Da fare')
+                    // Sotto il medio sparisce, come la provincia nei noleggi:
+                    // su un telefono ci stanno tre colonne, e le tre sono
+                    // chi e', quanto vale e a che punto e'. Le cose da fare
+                    // si vedono comunque dai pulsanti in fondo alla riga.
+                    ->visibleFrom('md')
+                    ->state(fn (ContrattoAssistenza $record) => static::daFare($record)[0] ?? null)
+                    ->description(fn (ContrattoAssistenza $record) => static::daFare($record)[1] ?? null)
+                    // Il colore lo decide il canone: le carte mancanti sono
+                    // una nota, non un allarme, e in arancione griderebbero
+                    // quanto una fattura non emessa.
+                    ->color(fn (ContrattoAssistenza $record) => $record->daFatturare() ? 'warning' : 'gray')
+                    ->icon(fn (ContrattoAssistenza $record) => $record->daFatturare()
+                        ? 'heroicon-m-exclamation-circle'
+                        : null)
+                    ->placeholder('—')
+                    ->tooltip(fn (ContrattoAssistenza $record) => $record->doppia_firma
+                        ? null
+                        : 'Il riquadro degli artt. 1341-1342: senza la seconda firma il rinnovo automatico non è opponibile.'),
+                // Serve a rileggere un contratto vecchio, non a scorrere
+                // l'elenco: su una proposta la decorrenza e' una data
+                // ipotetica, e su un contratto attivo quella che si guarda e'
+                // il rinnovo, che sta sotto lo stato.
+                Tables\Columns\TextColumn::make('decorrenza')
+                    ->label('Decorrenza')
+                    ->date('d/m/Y')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                // La divisione vera dell'elenco non e' Full contro Easy: e'
+                // quello che il cliente deve ancora decidere contro quello
+                // che e' gia' firmato. Le due meta' si leggono in modi
+                // diversi, e finche' stanno insieme meta' delle righe sembra
+                // sempre incompleta.
+                Tables\Filters\SelectFilter::make('situazione')
+                    ->label('Situazione')
+                    ->options([
+                        'proposte' => 'Solo le proposte',
+                        'firmati' => 'Solo i firmati',
+                    ])
+                    // Le stesse due condizioni di proposta(), in SQL: senza
+                    // firma e senza copia rientrata.
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        'proposte' => $query->whereNull('firmato_il')->whereNull('copia_firmata_path'),
+                        'firmati' => $query->where(fn (Builder $q) => $q
+                            ->whereNotNull('firmato_il')
+                            ->orWhereNotNull('copia_firmata_path')),
+                        default => $query,
+                    }),
                 Tables\Filters\SelectFilter::make('tipo')
                     ->label('Tipo')
                     ->options(collect(Tariffa::TIPI)->map(fn (array $t) => $t['nome'])->all()),
@@ -400,7 +516,14 @@ class ContrattoAssistenzaResource extends Resource
                 // l'offerta caffe', perche' al cliente arriva una mail sola
                 // (Laura, 04/12/2026).
                 Tables\Actions\Action::make('manda_bozze')
-                    ->label('Manda le due bozze')
+                    ->label('Manda le bozze')
+                    // Solo l'icona: due pulsanti con la scritta erano larghi
+                    // quanto una colonna e la spingevano fuori dallo schermo.
+                    // Si escludono a vicenda — una proposta si manda, un
+                    // contratto si fattura — quindi su ogni riga se ne vede
+                    // comunque una sola, e il tooltip dice cos'e'.
+                    ->iconButton()
+                    ->tooltip('Manda al cliente le due bozze di contratto')
                     ->icon('heroicon-o-paper-airplane')
                     ->color('primary')
                     ->visible(fn (ContrattoAssistenza $record) => $record->proposta())
@@ -409,7 +532,9 @@ class ContrattoAssistenzaResource extends Resource
                     ->form(fn (ContrattoAssistenza $record) => static::formInvio($record))
                     ->action(fn (ContrattoAssistenza $record, array $data) => static::invia($record, $data)),
                 Tables\Actions\Action::make('fatturato')
-                    ->label('Canone fatturato')
+                    ->label('Fatturato')
+                    ->iconButton()
+                    ->tooltip('Segna come fatturato il canone di quest\'anno')
                     ->icon('heroicon-o-check')
                     ->color('success')
                     ->visible(fn (ContrattoAssistenza $record) => $record->daFatturare())
@@ -419,8 +544,18 @@ class ContrattoAssistenzaResource extends Resource
                     ->action(fn (ContrattoAssistenza $record) => $record->update([
                         'fatturato_fino_al' => $record->prossimaScadenza(),
                     ])),
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                // Come nei noleggi: in riga restano le due azioni che fanno
+                // avanzare il contratto — e si escludono a vicenda, una
+                // proposta si manda e un contratto si fattura — mentre
+                // modifica e cancellazione vanno sotto i tre puntini.
+                // Quattro pulsanti in fila erano larghi quanto tre colonne e
+                // spingevano lo stato fuori dallo schermo.
+                Tables\Actions\ActionGroup::make([
+                    Tables\Actions\EditAction::make()
+                        ->color('gray'),
+                    Tables\Actions\DeleteAction::make()
+                        ->color('gray'),
+                ]),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
@@ -430,6 +565,144 @@ class ContrattoAssistenzaResource extends Resource
             ])
             ->emptyStateHeading('Nessun contratto di assistenza')
             ->emptyStateDescription('Si parte da qui: si elenca com\'è fatta la macchina, si guardano i due canoni e si mandano al cliente tutte e due le bozze. Il tipo lo sceglie lui, rimandandone indietro una firmata.');
+    }
+
+    /** Gli importi dell'elenco si scrivono all'italiana: € 14.465,00. */
+    protected static function euro(float $importo): string
+    {
+        return '€ '.number_format($importo, 2, ',', '.');
+    }
+
+    /**
+     * Di che macchina si parla, sotto il nome del cliente: un cliente puo'
+     * avere piu' di un contratto, e il nome da solo non basta a riconoscere
+     * la riga.
+     *
+     * Tagliata, perche' il modello completo di una Franke arriva a quaranta
+     * caratteri e da solo allargava la colonna fino a spingere i pulsanti
+     * fuori dallo schermo. Quello che si guarda scorrendo l'elenco e' il
+     * locale in fondo ("— bar hall"), quindi si taglia nel mezzo del codice.
+     */
+    protected static function oggetto(ContrattoAssistenza $record): ?string
+    {
+        return str($record->descrizione ?: '')->limit(34)->toString() ?: null;
+    }
+
+    /**
+     * Il per esteso, nel tooltip: la ragione sociale intera e la matricola.
+     *
+     * La matricola non sta in colonna per la stessa ragione per cui nei
+     * noleggi non ci sta l'indirizzo: tredici cifre sono la cosa piu' larga
+     * della tabella e non rispondono a nessuna domanda che ci si faccia
+     * scorrendo l'elenco — la macchina si riconosce dal modello e dal
+     * locale. Per ritrovarla da una matricola c'e' la ricerca, che la legge.
+     */
+    protected static function perEsteso(ContrattoAssistenza $record): ?string
+    {
+        $matricola = $record->machineUnit?->serial_number;
+
+        $pezzi = array_filter([
+            DisplayName::titleCase($record->customer?->company_name),
+            $record->descrizione,
+            filled($matricola) ? 'matr. '.$matricola : null,
+        ]);
+
+        return $pezzi === [] ? null : implode(' · ', $pezzi);
+    }
+
+    /**
+     * Da dove viene l'importo: la tariffa scelta, o — se il cliente non ha
+     * ancora scelto — la base di listino su cui si stanno calcolando tutti e
+     * due i canoni.
+     */
+    protected static function sottoCanone(ContrattoAssistenza $record): ?string
+    {
+        if ($record->tipo !== null) {
+            $tipo = (string) $record->tipo;
+
+            return Tariffa::nome($tipo).' · '.(int) Tariffa::percentuale($tipo).'% del listino';
+        }
+
+        $base = (float) $record->base_listino;
+
+        return $base > 0 ? 'su '.static::euro($base).' di listino' : null;
+    }
+
+    /**
+     * La data che quello stato rende importante, e nessun'altra.
+     *
+     * Una proposta non ha un rinnovo ne' una scadenza: ha una data d'invio, e
+     * finche' resta senza risposta e' quella l'unica cosa da sapere. Scrivere
+     * una scadenza anche li' era il difetto piu' grosso della vecchia
+     * tabella.
+     */
+    protected static function sottoStato(ContrattoAssistenza $record): ?string
+    {
+        return match ($record->stato()) {
+            'bozza' => 'ancora da mandare',
+            'proposto' => $record->proposta_inviata_il === null
+                ? null
+                : 'inviata il '.$record->proposta_inviata_il->format('d/m/Y'),
+            'firma da registrare' => 'manca la data di firma',
+            'disdetto' => $record->disdetto_il === null
+                ? null
+                : 'dal '.$record->disdetto_il->format('d/m/Y'),
+            'terminato' => 'quinto anno compiuto',
+            // Attivo e in scadenza: qui il rinnovo c'e' davvero.
+            default => 'rinnovo '.$record->prossimaScadenza()->format('d/m/Y')
+                .' · anno '.$record->annoInCorso(),
+        };
+    }
+
+    /**
+     * Quello che resta da fare su un contratto, in ordine di urgenza: prima
+     * i soldi, poi la carta. La prima voce finisce in colonna, la seconda
+     * nella riga sotto — se ce n'e' una terza non esiste, sono solo queste.
+     *
+     * @return array<int, string>
+     */
+    protected static function daFare(ContrattoAssistenza $record): array
+    {
+        $cose = [];
+
+        if ($record->daFatturare()) {
+            $cose[] = 'emettere il canone';
+        }
+
+        $carte = static::carteMancanti($record);
+
+        if ($carte !== null) {
+            $cose[] = $carte;
+        }
+
+        return $cose;
+    }
+
+    /**
+     * Cosa manca negli allegati, detto a parole. Su una proposta non manca
+     * niente: non c'e' ancora una firma di cui chiedere la copia.
+     */
+    protected static function carteMancanti(ContrattoAssistenza $record): ?string
+    {
+        if ($record->proposta()) {
+            return null;
+        }
+
+        $mancano = [];
+
+        if (blank($record->copia_firmata_path)) {
+            $mancano[] = 'la copia firmata';
+        }
+
+        if (! $record->doppia_firma) {
+            $mancano[] = 'la 2ª firma';
+        }
+
+        return match (count($mancano)) {
+            0 => null,
+            1 => 'manca '.$mancano[0],
+            default => 'mancano copia e 2ª firma',
+        };
     }
 
     /**
@@ -623,31 +896,47 @@ class ContrattoAssistenzaResource extends Resource
         return round(collect($voci)->sum(fn ($v) => (float) ($v['prezzo'] ?? 0)), 2);
     }
 
-    /** I due canoni a confronto, come li vede chi compila. */
-    protected static function confronto(Forms\Get $get): HtmlString
+    /**
+     * Il nome del cliente per la striscia in cima.
+     *
+     * Dal record quando c'e'; in creazione dalla tendina appena scelta,
+     * cosi' la striscia si popola mentre si compila invece di restare un
+     * trattino fino al primo salvataggio.
+     */
+    protected static function nomeCliente(?ContrattoAssistenza $record, Forms\Get $get): string
+    {
+        $cliente = $record?->customer;
+
+        if ($cliente === null && $get('customer_id')) {
+            $cliente = Customer::query()->find($get('customer_id'));
+        }
+
+        return DisplayName::titleCase($cliente?->company_name)
+            ?: ($cliente?->company_name ?: '—');
+    }
+
+    /**
+     * I due canoni, in due righe, per la striscia in cima.
+     *
+     * Quello scelto in grassetto: a contratto firmato la domanda non e'
+     * piu' "quale conviene" ma "quanto si fattura quest'anno".
+     */
+    protected static function canoni(Forms\Get $get): HtmlString
     {
         $base = static::base($get);
 
         if ($base <= 0) {
-            return new HtmlString('<span style="opacity:.7;">Elenca le voci di listino qui sopra e i due canoni compaiono qui.</span>');
+            return new HtmlString('<span style="opacity:.6;">—</span>');
         }
 
-        $euro = fn (float $n) => '€ '.number_format($n, 2, ',', '.');
-        $out = '<div style="display:flex;gap:1.5rem;flex-wrap:wrap;">';
-
+        $out = '';
         foreach (Tariffa::TIPI as $tipo => $t) {
             $scelto = $get('tipo') === $tipo;
-            $out .= '<div style="flex:1 1 12rem;padding:.6rem .9rem;border-radius:.5rem;'
-                .'border:1px solid '.($scelto ? '#16a34a' : 'rgba(148,163,184,.4)').';'
-                .($scelto ? 'background:rgba(22,163,74,.06);' : '').'">'
-                .'<div style="font-size:.75rem;opacity:.7;">'.e($t['nome']).' · '.(int) $t['percentuale'].'% del listino</div>'
-                .'<div style="font-size:1.25rem;font-weight:700;">'.$euro($base * $t['percentuale'] / 100).'</div>'
-                .'<div style="font-size:.75rem;opacity:.7;">all\'anno, IVA esclusa</div>'
+            $out .= '<div style="white-space:nowrap;'.($scelto ? 'font-weight:700;' : 'opacity:.7;').'">'
+                .'<span style="font-size:.7rem;">'.e(explode('-', $t['nome'])[0]).'</span> '
+                .'€ '.number_format($base * $t['percentuale'] / 100, 2, ',', '.')
                 .'</div>';
         }
-
-        $out .= '</div><div style="margin-top:.5rem;font-size:.8rem;opacity:.75;">Base di listino '.$euro($base)
-            .'. L\'Easy-Service si attiva dal secondo anno, alla scadenza della garanzia.</div>';
 
         return new HtmlString($out);
     }
