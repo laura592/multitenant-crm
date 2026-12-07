@@ -63,6 +63,8 @@ class LettoreBiglietto
      *     cap: ?string,
      *     citta: ?string,
      *     provincia: ?string,
+     *     telefoni_incerti: array<int, string>,
+     *     emails_incerte: array<int, string>,
      *     righe: array<int, string>,
      *     azienda: ?string,
      *     referente: ?string,
@@ -292,6 +294,24 @@ class LettoreBiglietto
         $unito['emails'] = $this->perConsenso($letture, 'emails');
         $unito['telefoni'] = $this->perConsenso($letture, 'telefoni');
 
+        // Quelli su cui le letture NON concordano non spariscono: si
+        // mettono da parte e la pagina li mostra come da controllare.
+        //
+        // Sul biglietto della Pasticceria Milady il fisso lo leggono tutte
+        // uguale e il cellulare ognuna a modo suo: tenere solo i concordi
+        // voleva dire perdere il cellulare, che pero' sul biglietto c'e'
+        // (Laura, 07/12/2026: "ci sono 2 telefoni, ne prende solo 1").
+        // Metterlo fra i buoni significherebbe scriverlo in rubbrica
+        // sbagliato: nessuna delle due.
+        $unito['telefoni_incerti'] = array_values(array_diff(
+            array_unique(array_merge(...array_column($letture, 'telefoni'))),
+            $unito['telefoni']
+        ));
+        $unito['emails_incerte'] = array_values(array_diff(
+            array_unique(array_merge(...array_column($letture, 'emails'))),
+            $unito['emails']
+        ));
+
         usort($unito['emails'], fn (string $a, string $b) => $this->fiducia($b) <=> $this->fiducia($a));
 
         return $unito;
@@ -462,6 +482,8 @@ class LettoreBiglietto
             'fonte' => $fonte,
             'emails' => $this->emails($testo),
             'telefoni' => $this->telefoni($testo, $partitaIva),
+            'telefoni_incerti' => [],
+            'emails_incerte' => [],
             'sito' => $this->sito($testo),
             'partita_iva' => $partitaIva,
             'via' => $this->via($testo),
@@ -547,6 +569,14 @@ class LettoreBiglietto
             // somigli: undici cifre che cominciano per zero. Senza questo
             // scarto finiva in rubrica e qualcuno prima o poi la chiamava.
             if ($partitaIva !== null && $cifre === $partitaIva) {
+                continue;
+            }
+
+            // Un cellulare italiano ha dieci cifre e comincia per 3 seguito
+            // da una seconda cifra fra 1 e 9: "303225227" non e' un numero
+            // sbagliato, e' un numero che non puo' esistere, e l'OCR ne
+            // inventa di questi a ogni soglia.
+            if (str_starts_with($cifre, '3') && (\strlen($cifre) !== 10 || $cifre[1] === '0')) {
                 continue;
             }
 

@@ -56,6 +56,17 @@ class BigliettoDaVisita extends Page implements HasForms
     /** Le righe lette dal biglietto, da proporre come suggerimento. */
     public array $righe = [];
 
+    /**
+     * I recapiti che le letture della foto NON hanno visto allo stesso modo.
+     *
+     * Non si mettono fra quelli buoni, perche' finirebbero in rubrica
+     * sbagliati, e non si buttano, perche' sul biglietto ci sono davvero:
+     * si propongono, e chi guarda la foto decide.
+     */
+    public array $telefoniIncerti = [];
+
+    public array $emailsIncerte = [];
+
     public bool $letto = false;
 
     public function mount(): void
@@ -137,13 +148,18 @@ class BigliettoDaVisita extends Page implements HasForms
                         // emails e phones sono due elenchi.
                         Forms\Components\TagsInput::make('emails')
                             ->label('Email')
-                            ->helperText('Tocca la × per togliere quelle che non servono.')
+                            ->helperText(fn (): string => $this->avvisoIncerti($this->emailsIncerte, 'email'))
                             ->placeholder('Aggiungi')
+                            ->suggestions(fn (): array => $this->emailsIncerte)
                             ->live()
                             ->columnSpanFull(),
                         Forms\Components\TagsInput::make('telefoni')
                             ->label('Telefoni')
+                            ->helperText(fn (): string => $this->avvisoIncerti($this->telefoniIncerti, 'numero'))
                             ->placeholder('Aggiungi')
+                            // Non pre-inseriti ma proposti: un tocco li
+                            // aggiunge, e chi guarda sa che vanno verificati.
+                            ->suggestions(fn (): array => $this->telefoniIncerti)
                             ->columnSpanFull(),
                         Forms\Components\TextInput::make('partita_iva')
                             ->label('Partita IVA')
@@ -211,6 +227,22 @@ class BigliettoDaVisita extends Page implements HasForms
             ->send();
     }
 
+    /**
+     * L'avviso sotto al campo, quando c'e' qualcosa da controllare.
+     *
+     * @param  array<int, string>  $incerti
+     */
+    private function avvisoIncerti(array $incerti, string $cosa): string
+    {
+        if ($incerti === []) {
+            return 'Tocca la × per togliere quelli che non servono.';
+        }
+
+        return 'Letture incerte, da controllare sulla foto prima di aggiungerle: '
+            .implode(' · ', $incerti)
+            .'. Ogni '.$cosa.' qui sopra invece e\' stato letto uguale da piu\' passaggi.';
+    }
+
     /** Riempie i campi dal testo incollato, senza passare dalla foto. */
     public function leggiDalTesto(?string $testo): void
     {
@@ -237,6 +269,8 @@ class BigliettoDaVisita extends Page implements HasForms
     private function riempi(array $letto): void
     {
         $this->righe = $letto['righe'];
+        $this->telefoniIncerti = $letto['telefoni_incerti'] ?? [];
+        $this->emailsIncerte = $letto['emails_incerte'] ?? [];
         $this->letto = true;
 
         $this->dati = [
@@ -350,6 +384,8 @@ class BigliettoDaVisita extends Page implements HasForms
 
         $this->dati = [];
         $this->righe = [];
+        $this->telefoniIncerti = [];
+        $this->emailsIncerte = [];
         $this->letto = false;
         $this->getForm('form')?->fill();
     }
