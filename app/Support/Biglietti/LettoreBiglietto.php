@@ -81,6 +81,23 @@ class LettoreBiglietto
     }
 
     /**
+     * Gli stessi recapiti, ma da un testo gia' riconosciuto da qualcun altro.
+     *
+     * Serve per il testo incollato dal telefono: iPhone e Mac leggono i
+     * biglietti molto meglio di tesseract -- su quello della Pasticceria
+     * Milady, oro lucido su crema, prendono tutte e tre le email e il
+     * cellulare giusto, dove tesseract sbagliava una cifra. Se il
+     * riconoscimento l'ha gia' fatto il telefono, qui resta solo da
+     * riconoscere la FORMA dei recapiti, che e' la parte che viene bene.
+     *
+     * @return array<string, mixed>
+     */
+    public function leggiTesto(string $testo): array
+    {
+        return $this->daTesto($testo, 'testo');
+    }
+
+    /**
      * Il QR del biglietto, se contiene una vCard.
      *
      * @return array<string, mixed>|null
@@ -499,6 +516,13 @@ class LettoreBiglietto
 
         if (preg_match('/\b(\d{5})\s+([A-ZÀ-Ùa-zà-ù\'\s.\-]{2,40})/u', $testo, $m)) {
             return ['cap' => $m[1], 'citta' => trim($m[2]), 'provincia' => null];
+        }
+
+        // Senza CAP resta la sigla fra parentesi: "Marghera (Ve)". Sul
+        // biglietto della Pasticceria Milady il CAP non c'e' proprio, e
+        // senza questo la citta' andava persa.
+        if (preg_match('/([A-ZÀ-Ù][A-ZÀ-Ùa-zà-ù\'.\-]{2,24}(?:\s[A-ZÀ-Ù][A-ZÀ-Ùa-zà-ù\'.\-]{2,24})?)\s*\(([A-Za-z]{2})\)/u', $testo, $m)) {
+            return ['cap' => null, 'citta' => trim($m[1]), 'provincia' => mb_strtoupper($m[2])];
         }
 
         return ['cap' => null, 'citta' => null, 'provincia' => null];

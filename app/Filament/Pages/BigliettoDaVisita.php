@@ -87,6 +87,22 @@ class BigliettoDaVisita extends Page implements HasForms
                             ->live()
                             ->afterStateUpdated(fn () => $this->leggi())
                             ->columnSpanFull(),
+
+                        // La scorciatoia che legge meglio di qualunque cosa
+                        // possiamo far girare noi: il riconoscimento di
+                        // iPhone e Mac. Sul biglietto della Pasticceria
+                        // Milady -- oro lucido su crema -- prende tutte e tre
+                        // le email e il cellulare giusto, dove il nostro OCR
+                        // ne sbagliava una cifra (Laura, 07/12/2026: "male
+                        // comunque"). Non possiamo chiamarlo dal server, ma
+                        // il testo che produce si incolla.
+                        Forms\Components\Textarea::make('testo_incollato')
+                            ->label('Oppure incolla qui il testo del biglietto')
+                            ->helperText('Dal telefono: apri la foto in Foto, tieni premuto sul testo, "Seleziona tutto", "Copia" e incolla qui. Il telefono legge molto meglio di noi, soprattutto i biglietti lucidi o colorati.')
+                            ->rows(3)
+                            ->live(onBlur: true)
+                            ->afterStateUpdated(fn (?string $state) => $this->leggiDalTesto($state))
+                            ->columnSpanFull(),
                     ]),
 
                 Forms\Components\Section::make('Chi è')
@@ -173,11 +189,44 @@ class BigliettoDaVisita extends Page implements HasForms
 
         $letto = app(LettoreBiglietto::class)->leggi($percorso);
 
+        $this->riempi($letto);
+
+        Notification::make()
+            ->title($letto['fonte'] === 'qr'
+                ? 'Letto dal QR del biglietto: i dati sono esatti'
+                : 'Letto dal testo del biglietto: controlla i campi')
+            ->success()
+            ->send();
+    }
+
+    /** Riempie i campi dal testo incollato, senza passare dalla foto. */
+    public function leggiDalTesto(?string $testo): void
+    {
+        if (blank($testo) || mb_strlen(trim($testo)) < 10) {
+            return;
+        }
+
+        $this->riempi(app(LettoreBiglietto::class)->leggiTesto($testo));
+
+        Notification::make()
+            ->title('Letto dal testo incollato')
+            ->success()
+            ->send();
+    }
+
+    /**
+     * Mette nei campi quello che e' stato riconosciuto.
+     *
+     * Si riempie solo quello che e' vuoto: se stai correggendo a mano e poi
+     * incolli o riscatti, non ti si cancella il lavoro fatto.
+     *
+     * @param  array<string, mixed>  $letto
+     */
+    private function riempi(array $letto): void
+    {
         $this->righe = $letto['righe'];
         $this->letto = true;
 
-        // Si riempie solo quello che e' vuoto: se stai correggendo a mano e
-        // riscatti la foto, non ti si cancella il lavoro fatto.
         $this->dati = [
             ...$this->dati,
             'azienda' => $this->dati['azienda'] ?? $letto['azienda'],
@@ -192,13 +241,6 @@ class BigliettoDaVisita extends Page implements HasForms
             'provincia' => $this->dati['provincia'] ?? $letto['provincia'],
             'testo_letto' => $letto['testo'],
         ];
-
-        Notification::make()
-            ->title($letto['fonte'] === 'qr'
-                ? 'Letto dal QR del biglietto: i dati sono esatti'
-                : 'Letto dal testo del biglietto: controlla i campi')
-            ->success()
-            ->send();
     }
 
     /**
