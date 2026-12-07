@@ -129,13 +129,22 @@ class BigliettoDaVisita extends Page implements HasForms
                             ->helperText('Finisce nelle note della richiesta, non in anagrafica.')
                             ->datalist(fn (): array => $this->righe)
                             ->maxLength(255),
-                        Forms\Components\TextInput::make('email')
+                        // A piu' valori, non uno solo: su un biglietto ci
+                        // sono quasi sempre fisso e cellulare, e spesso tre
+                        // indirizzi (info, segreteria, laboratorio). Prima si
+                        // teneva il primo e gli altri si buttavano (Laura,
+                        // 07/12/2026). L'anagrafica li regge gia' tutti:
+                        // emails e phones sono due elenchi.
+                        Forms\Components\TagsInput::make('emails')
                             ->label('Email')
-                            ->email()
-                            ->live(onBlur: true),
-                        Forms\Components\TextInput::make('telefono')
-                            ->label('Telefono')
-                            ->tel(),
+                            ->helperText('Tocca la × per togliere quelle che non servono.')
+                            ->placeholder('Aggiungi')
+                            ->live()
+                            ->columnSpanFull(),
+                        Forms\Components\TagsInput::make('telefoni')
+                            ->label('Telefoni')
+                            ->placeholder('Aggiungi')
+                            ->columnSpanFull(),
                         Forms\Components\TextInput::make('partita_iva')
                             ->label('Partita IVA')
                             ->live(onBlur: true)
@@ -232,8 +241,8 @@ class BigliettoDaVisita extends Page implements HasForms
             'azienda' => $this->dati['azienda'] ?? $letto['azienda'],
             'referente' => $this->dati['referente'] ?? $letto['referente'],
             'ruolo' => $this->dati['ruolo'] ?? $letto['ruolo'],
-            'email' => $this->dati['email'] ?? ($letto['emails'][0] ?? null),
-            'telefono' => $this->dati['telefono'] ?? ($letto['telefoni'][0] ?? null),
+            'emails' => filled($this->dati['emails'] ?? null) ? $this->dati['emails'] : $letto['emails'],
+            'telefoni' => filled($this->dati['telefoni'] ?? null) ? $this->dati['telefoni'] : $letto['telefoni'],
             'sito' => $this->dati['sito'] ?? $letto['sito'],
             'partita_iva' => $this->dati['partita_iva'] ?? $letto['partita_iva'],
             'cap' => $this->dati['cap'] ?? $letto['cap'],
@@ -249,19 +258,37 @@ class BigliettoDaVisita extends Page implements HasForms
      */
     private function doppione(Forms\Get $get): ?Customer
     {
-        return $this->doppioneDa($get('email'), $get('partita_iva'));
+        return $this->doppioneDa((array) $get('emails'), $get('partita_iva'));
     }
 
-    /** Lo stesso controllo, a partire dai valori: lo usa anche il salvataggio. */
-    private function doppioneDa(?string $email, ?string $piva): ?Customer
+    /**
+     * Lo stesso controllo, a partire dai valori: lo usa anche il salvataggio.
+     *
+     * Si cercano TUTTE le email del biglietto, non la prima: il cliente puo'
+     * essere gia' in archivio sotto "segreteria@" mentre sul biglietto la
+     * prima e' "laboratorio@", e cercarne una sola lo farebbe entrare due
+     * volte.
+     *
+     * @param  array<int, string>  $emails
+     */
+    private function doppioneDa(array $emails, ?string $piva): ?Customer
     {
-        if (blank($email) && blank($piva)) {
+        $emails = array_values(array_filter(array_map('mb_strtolower', $emails)));
+
+        if ($emails === [] && blank($piva)) {
             return null;
         }
 
         return Customer::query()
-            ->when(filled($piva), fn ($q) => $q->orWhere('vat_number', $piva))
-            ->when(filled($email), fn ($q) => $q->orWhereJsonContains('emails', mb_strtolower((string) $email)))
+            ->where(function ($q) use ($emails, $piva) {
+                if (filled($piva)) {
+                    $q->orWhere('vat_number', $piva);
+                }
+
+                foreach ($emails as $email) {
+                    $q->orWhereJsonContains('emails', $email);
+                }
+            })
             ->first();
     }
 
@@ -293,7 +320,7 @@ class BigliettoDaVisita extends Page implements HasForms
             return;
         }
 
-        $cliente = $this->doppioneDa($dati['email'] ?? null, $dati['partita_iva'] ?? null);
+        $cliente = $this->doppioneDa((array) ($dati['emails'] ?? []), $dati['partita_iva'] ?? null);
 
         $cliente
             ? $this->aggiornaCliente($cliente, $dati)
@@ -327,8 +354,8 @@ class BigliettoDaVisita extends Page implements HasForms
             'company_name' => $dati['azienda'] ?? $dati['referente'],
             'first_name' => $this->nome($dati['referente'] ?? null, primo: true),
             'last_name' => $this->nome($dati['referente'] ?? null, primo: false),
-            'emails' => array_filter([$dati['email'] ?? null]),
-            'phones' => array_filter([$dati['telefono'] ?? null]),
+            'emails' => array_values(array_filter((array) ($dati['emails'] ?? []))),
+            'phones' => array_values(array_filter((array) ($dati['telefoni'] ?? []))),
             'vat_number' => $dati['partita_iva'] ?? null,
             'website' => $dati['sito'] ?? null,
             'city' => $dati['citta'] ?? null,
@@ -350,18 +377,20 @@ class BigliettoDaVisita extends Page implements HasForms
      */
     private function aggiornaCliente(Customer $cliente, array $dati): void
     {
-        $aggiunta = function (?array $attuali, ?string $nuovo): array {
+        $aggiunta = function (?array $attuali, array $nuovi): array {
             $attuali = array_values(array_filter($attuali ?? []));
 
-            if (blank($nuovo) || in_array($nuovo, $attuali, true)) {
-                return $attuali;
+            foreach (array_filter($nuovi) as $nuovo) {
+                if (! \in_array($nuovo, $attuali, true)) {
+                    $attuali[] = $nuovo;
+                }
             }
 
-            return [...$attuali, $nuovo];
+            return $attuali;
         };
 
-        $cliente->emails = $aggiunta($cliente->emails, $dati['email'] ?? null);
-        $cliente->phones = $aggiunta($cliente->phones, $dati['telefono'] ?? null);
+        $cliente->emails = $aggiunta($cliente->emails, (array) ($dati['emails'] ?? []));
+        $cliente->phones = $aggiunta($cliente->phones, (array) ($dati['telefoni'] ?? []));
 
         foreach (['vat_number' => 'partita_iva', 'website' => 'sito', 'city' => 'citta',
             'postal_code' => 'cap', 'province' => 'provincia'] as $colonna => $campo) {
