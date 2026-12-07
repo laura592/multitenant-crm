@@ -110,6 +110,7 @@ class InformationRequest extends Model
         'source',
         'origin_url',
         'raw_payload',
+        'foto_biglietto',
         'external_id',
     ];
 

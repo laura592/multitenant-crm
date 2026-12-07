@@ -150,6 +150,9 @@ class BigliettoDaVisita extends Page implements HasForms
                             ->live(onBlur: true)
                             ->maxLength(11),
                         Forms\Components\TextInput::make('sito')->label('Sito'),
+                        Forms\Components\TextInput::make('via')
+                            ->label('Indirizzo')
+                            ->columnSpanFull(),
                         Forms\Components\TextInput::make('citta')->label('Città'),
                         Forms\Components\TextInput::make('cap')->label('CAP')->maxLength(5),
                         Forms\Components\TextInput::make('provincia')->label('Provincia')->maxLength(2),
@@ -246,6 +249,7 @@ class BigliettoDaVisita extends Page implements HasForms
             'sito' => $this->dati['sito'] ?? $letto['sito'],
             'partita_iva' => $this->dati['partita_iva'] ?? $letto['partita_iva'],
             'cap' => $this->dati['cap'] ?? $letto['cap'],
+            'via' => $this->dati['via'] ?? $letto['via'],
             'citta' => $this->dati['citta'] ?? $letto['citta'],
             'provincia' => $this->dati['provincia'] ?? $letto['provincia'],
             'testo_letto' => $letto['testo'],
@@ -332,6 +336,10 @@ class BigliettoDaVisita extends Page implements HasForms
             'request_details' => $this->testoRichiesta($dati),
             'status' => 'nuova',
             'source' => 'biglietto',
+            // Il biglietto resta: e' la prova di cosa c'era scritto, e
+            // serve proprio quando il riconoscimento sbaglia. Un cellulare
+            // con una cifra storta si scopre solo riguardando la foto.
+            'foto_biglietto' => $this->percorsoFoto(),
         ]);
 
         Notification::make()
@@ -346,6 +354,15 @@ class BigliettoDaVisita extends Page implements HasForms
         $this->getForm('form')?->fill();
     }
 
+    /** Il percorso della foto caricata, come lo conserva lo storage. */
+    private function percorsoFoto(): ?string
+    {
+        $foto = $this->dati['foto'] ?? null;
+        $foto = \is_array($foto) ? reset($foto) : $foto;
+
+        return \is_string($foto) && filled($foto) ? $foto : null;
+    }
+
     /** @param array<string, mixed> $dati */
     private function creaCliente(array $dati): Customer
     {
@@ -358,6 +375,7 @@ class BigliettoDaVisita extends Page implements HasForms
             'phones' => array_values(array_filter((array) ($dati['telefoni'] ?? []))),
             'vat_number' => $dati['partita_iva'] ?? null,
             'website' => $dati['sito'] ?? null,
+            'street' => $dati['via'] ?? null,
             'city' => $dati['citta'] ?? null,
             'postal_code' => $dati['cap'] ?? null,
             'province' => $dati['provincia'] ?? null,
@@ -392,8 +410,8 @@ class BigliettoDaVisita extends Page implements HasForms
         $cliente->emails = $aggiunta($cliente->emails, (array) ($dati['emails'] ?? []));
         $cliente->phones = $aggiunta($cliente->phones, (array) ($dati['telefoni'] ?? []));
 
-        foreach (['vat_number' => 'partita_iva', 'website' => 'sito', 'city' => 'citta',
-            'postal_code' => 'cap', 'province' => 'provincia'] as $colonna => $campo) {
+        foreach (['vat_number' => 'partita_iva', 'website' => 'sito', 'street' => 'via',
+            'city' => 'citta', 'postal_code' => 'cap', 'province' => 'provincia'] as $colonna => $campo) {
             if (blank($cliente->{$colonna}) && filled($dati[$campo] ?? null)) {
                 $cliente->{$colonna} = $dati[$campo];
             }

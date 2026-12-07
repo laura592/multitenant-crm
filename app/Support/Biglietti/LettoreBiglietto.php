@@ -59,6 +59,7 @@ class LettoreBiglietto
      *     telefoni: array<int, string>,
      *     sito: ?string,
      *     partita_iva: ?string,
+     *     via: ?string,
      *     cap: ?string,
      *     citta: ?string,
      *     provincia: ?string,
@@ -75,9 +76,7 @@ class LettoreBiglietto
             return $qr;
         }
 
-        $testo = $this->ocr($percorso);
-
-        return $this->daTesto($testo, 'ocr');
+        return $this->unisci($this->ocr($percorso));
     }
 
     /**
@@ -150,7 +149,7 @@ class LettoreBiglietto
      * ordine: casella postale, secondo indirizzo, via, citta', provincia,
      * CAP, nazione. Si leggono per posizione, non si cercano.
      *
-     * @return array{cap: ?string, citta: ?string, provincia: ?string}
+     * @return array{via: ?string, cap: ?string, citta: ?string, provincia: ?string}
      */
     private function indirizzoVCard(string $vcard): array
     {
@@ -162,13 +161,14 @@ class LettoreBiglietto
             $pezzi = explode(';', $m[1]);
 
             return [
+                'via' => trim($pezzi[2] ?? '') ?: null,
                 'citta' => trim($pezzi[3] ?? '') ?: null,
                 'provincia' => mb_strtoupper(trim($pezzi[4] ?? '')) ?: null,
                 'cap' => trim($pezzi[5] ?? '') ?: null,
             ];
         }
 
-        return ['cap' => null, 'citta' => null, 'provincia' => null];
+        return ['via' => null, 'cap' => null, 'citta' => null, 'provincia' => null];
     }
 
     /**
@@ -195,27 +195,28 @@ class LettoreBiglietto
     }
 
     /**
-     * Il testo del biglietto, scegliendo da solo come prepararlo.
+     * I testi del biglietto, una preparazione per riga, dal migliore in giu'.
      *
-     * Una foto di biglietto puo' essere qualunque cosa: nero su bianco,
-     * oro lucido su crema, chiaro su fondo scuro. Non esiste una
-     * preparazione che vada bene per tutte, quindi se ne provano alcune e
-     * si tiene quella che produce piu' recapiti riconoscibili.
+     * Una foto di biglietto puo' essere qualunque cosa: nero su bianco, oro
+     * lucido su crema, chiaro su fondo scuro. Non esiste una preparazione
+     * che vada bene per tutte, quindi se ne provano alcune — e non se ne
+     * butta via nessuna, perche' ognuna legge bene un pezzo diverso.
      *
-     * Il primo biglietto vero -- oro in rilievo su fondo crema -- con la
-     * sola conversione in grigio dava zero: nessuna email, nessun numero.
-     * Con la soglia giusta esce tutto (Laura, 07/12/2026: "fa schifo").
+     * Il primo biglietto vero — oro in rilievo su fondo crema — con la sola
+     * conversione in grigio dava zero: nessuna email, nessun numero (Laura,
+     * 07/12/2026: "fa schifo").
+     *
+     * @return array<int, string>
      */
-    private function ocr(string $percorso): string
+    private function ocr(string $percorso): array
     {
         $base = $this->preparaImmagine($percorso);
 
         if (! $base) {
-            return $this->esegui(['tesseract', $percorso, '-', '-l', 'ita+eng']);
+            return [$this->esegui(['tesseract', $percorso, '-', '-l', 'ita+eng'])];
         }
 
-        $migliore = '';
-        $punteggio = -1;
+        $testi = [];
 
         foreach (self::SOGLIE as $soglia) {
             $file = $this->scrivi($base, $soglia);
@@ -234,15 +235,93 @@ class LettoreBiglietto
                 @unlink($file);
             }
 
-            if (($p = $this->quantiRecapiti($testo)) > $punteggio) {
-                $punteggio = $p;
-                $migliore = $testo;
+            if (filled($testo)) {
+                $testi[] = $testo;
             }
         }
 
         imagedestroy($base);
 
-        return $migliore;
+        usort($testi, fn (string $a, string $b) => $this->quantiRecapiti($b) <=> $this->quantiRecapiti($a));
+
+        return $testi;
+    }
+
+    /**
+     * Un solo risultato da piu' letture della stessa foto.
+     *
+     * Scegliere la lettura migliore e buttare le altre faceva perdere pezzi:
+     * sul biglietto della Pasticceria Milady la variante che prendeva tutte
+     * le email leggeva l'indirizzo come "Via Thee iar Mare", mentre un'altra
+     * aveva "Via Trieste 141" ma meno recapiti. Vincendo una sola, la via si
+     * perdeva.
+     *
+     * Quindi si uniscono: email e telefoni sono l'unione di tutte le
+     * letture, e ogni campo singolo lo prende la prima lettura che e'
+     * riuscita a trovarlo, partendo dalla migliore. Non si inventa niente —
+     * ogni campo esce comunque da un riconoscimento di forma, e una riga
+     * illeggibile semplicemente non corrisponde a nessuna forma.
+     *
+     * @param  array<int, string>  $testi
+     * @return array<string, mixed>
+     */
+    private function unisci(array $testi): array
+    {
+        if ($testi === []) {
+            return $this->daTesto('', 'ocr');
+        }
+
+        $letture = array_map(fn (string $t) => $this->daTesto($t, 'ocr'), $testi);
+        $unito = $letture[0];
+
+        foreach ($letture as $lettura) {
+            foreach (['sito', 'partita_iva', 'via', 'cap', 'citta', 'provincia', 'referente', 'ruolo'] as $campo) {
+                $unito[$campo] ??= $lettura[$campo];
+            }
+
+        }
+
+        // Email e telefoni per CONSENSO, non per unione: vale quello che
+        // almeno due letture hanno visto uguale.
+        //
+        // L'unione secca accumulava spazzatura — sul biglietto della
+        // Pasticceria Milady usciva un terzo numero che non esiste, e una
+        // email troncata. Un numero letto bene lo leggono uguale piu'
+        // soglie; uno sbagliato sbaglia ogni volta in modo diverso, quindi
+        // resta solo.
+        $unito['emails'] = $this->perConsenso($letture, 'emails');
+        $unito['telefoni'] = $this->perConsenso($letture, 'telefoni');
+
+        usort($unito['emails'], fn (string $a, string $b) => $this->fiducia($b) <=> $this->fiducia($a));
+
+        return $unito;
+    }
+
+    /**
+     * I valori visti da almeno due letture, nell'ordine in cui li ha
+     * trovati la migliore.
+     *
+     * Con una lettura sola il consenso non si puo' chiedere, e con due
+     * letture che non concordano su niente si finirebbe a mani vuote: in
+     * quei casi si tiene quello che ha trovato la lettura migliore, dicendo
+     * che e' meno affidabile.
+     *
+     * @param  array<int, array<string, mixed>>  $letture
+     * @return array<int, string>
+     */
+    private function perConsenso(array $letture, string $campo): array
+    {
+        $quante = [];
+
+        foreach ($letture as $lettura) {
+            foreach (array_unique($lettura[$campo]) as $valore) {
+                $quante[$valore] = ($quante[$valore] ?? 0) + 1;
+            }
+        }
+
+        $concordi = array_keys(array_filter($quante, fn (int $n) => $n >= 2));
+
+        return $concordi !== [] ? $concordi : ($letture[0][$campo] ?? []);
     }
 
     /**
@@ -385,6 +464,7 @@ class LettoreBiglietto
             'telefoni' => $this->telefoni($testo, $partitaIva),
             'sito' => $this->sito($testo),
             'partita_iva' => $partitaIva,
+            'via' => $this->via($testo),
             ...$this->luogo($testo),
             'righe' => $righe = $this->righe($testo),
             // La prima riga di un biglietto e' quasi sempre l'azienda: e' la
@@ -393,8 +473,9 @@ class LettoreBiglietto
             // e laboratorio artigianale" al posto della persona. Meglio vuoto
             // che sbagliato, perche' un campo gia' pieno non lo si ricontrolla.
             'azienda' => $righe[0] ?? null,
-            'referente' => $this->personaFraLeRighe($righe),
-            'ruolo' => null,
+            'referente' => $this->personaFraLeRighe($righe)
+                ?? $this->personaDallEmail($righe, $this->emails($testo)),
+            'ruolo' => $this->ruolo($righe),
             'testo' => $testo,
         ];
     }
@@ -501,6 +582,29 @@ class LettoreBiglietto
         return null;
     }
 
+    /**
+     * La via con il numero civico.
+     *
+     * Si riconosce dalla parola davanti -- via, viale, piazza, corso -- che
+     * e' l'unico modo per distinguerla da una riga qualunque. Si ferma al
+     * trattino o alla virgola, perche' sui biglietti l'indirizzo e la citta'
+     * stanno spesso sulla stessa riga: "Via Trieste 141- Marghera (Ve)".
+     */
+    private function via(string $testo): ?string
+    {
+        $parole = 'via|viale|v\.le|piazza|p\.zza|p\.za|corso|c\.so|largo|strada|borgo|vicolo|localita|loc\.';
+
+        // Il nome della via non contiene cifre: la prima cifra che si
+        // incontra E' il civico, e li' ci si ferma. Cosi' da
+        // "Via Giuseppe Mazzini, 47 — 31100 Treviso (TV)" esce la via e non
+        // mezza riga, e la virgola fra nome e civico resta ammessa.
+        if (preg_match('/\b((?:'.$parole.')\s+[^\n;\d]{2,40}?,?\s*\d{1,4}[A-Za-z]?)/iu', $testo, $m)) {
+            return trim(rtrim(trim($m[1]), ','));
+        }
+
+        return null;
+    }
+
     /** @return array{cap: ?string, citta: ?string, provincia: ?string} */
     private function luogo(string $testo): array
     {
@@ -584,6 +688,81 @@ class LettoreBiglietto
     {
         foreach ($righe as $riga) {
             if (preg_match('/^(dott\.?ssa|dott\.?|dr\.?|ing\.?|sig\.?ra|sig\.?|avv\.?|geom\.?|arch\.?|rag\.?)\s+\p{Lu}/iu', $riga)) {
+                return $riga;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * La persona riconosciuta incrociando le righe con le email.
+     *
+     * "chiara.venturini@..." non e' un indirizzo generico: porta scritto il
+     * nome di chi lo usa. Se fra le righe del biglietto ce n'e' una le cui
+     * parole compaiono tutte nella parte prima della chiocciola, quella riga
+     * e' la persona — ed e' un indizio molto piu' solido di qualunque
+     * ragionamento sulla posizione o sulle maiuscole.
+     *
+     * Gli indirizzi di casella generica (info, segreteria, amministrazione)
+     * restano fuori: non sono di nessuno.
+     *
+     * @param  array<int, string>  $righe
+     * @param  array<int, string>  $emails
+     */
+    private function personaDallEmail(array $righe, array $emails): ?string
+    {
+        $generiche = ['info', 'segreteria', 'amministrazione', 'contatti', 'ordini', 'commerciale',
+            'laboratorio', 'ufficio', 'posta', 'mail', 'shop', 'vendite', 'acquisti', 'direzione'];
+
+        foreach ($emails as $email) {
+            $locale = mb_strtolower(Str::before($email, '@'));
+
+            if (in_array($locale, $generiche, true)) {
+                continue;
+            }
+
+            $locale = preg_replace('/[^a-z]/', '', $locale) ?? '';
+
+            foreach ($righe as $riga) {
+                $parole = preg_split('/\s+/u', mb_strtolower($riga)) ?: [];
+                $parole = array_values(array_filter($parole, fn ($p) => mb_strlen($p) >= 3));
+
+                if (count($parole) < 2) {
+                    continue;
+                }
+
+                $dentro = array_filter($parole, fn ($p) => str_contains($locale, preg_replace('/[^a-z]/', '', $p) ?? ''));
+
+                if (count($dentro) === count($parole)) {
+                    return $riga;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Il ruolo, se sul biglietto c'e' una delle parole che lo dicono.
+     *
+     * @param  array<int, string>  $righe
+     */
+    private function ruolo(array $righe): ?string
+    {
+        // Solo parole che non vogliono dire altro. Il primo tentativo
+        // comprendeva i mestieri -- pasticcere, barista, chef -- e su
+        // "Pasticceria Bellavista S.r.l." scattava sulla ragione sociale.
+        $parole = 'titolare|propriet|amministrat|direttore|direttrice|responsabile|resp\.|'
+            .'manager|buyer|socio|presidente|vicepresidente|sales|marketing|'
+            .'addetto|addetta|agente|consulente|segretari';
+
+        // La prima riga e' l'azienda: qualunque cosa ci sia scritta, non e'
+        // il ruolo di nessuno.
+        foreach (array_slice($righe, 1) as $riga) {
+            $riga = trim($riga);
+
+            if (mb_strlen($riga) <= 45 && preg_match('/^(?:'.$parole.')/iu', $riga)) {
                 return $riga;
             }
         }
