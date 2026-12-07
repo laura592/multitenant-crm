@@ -30,8 +30,24 @@ use Symfony\Component\Process\Process;
  */
 class LettoreBiglietto
 {
-    /** Oltre questa, l'immagine si rimpicciolisce: l'OCR non ci guadagna e la memoria sì. */
-    private const LATO_MASSIMO = 2000;
+    /**
+     * Oltre questa, l'immagine si rimpicciolisce. 1400 non e' un numero a
+     * caso: la binarizzazione gira in PHP pixel per pixel e costa in
+     * proporzione all'area, e sul biglietto di prova a 1400 legge quanto a
+     * 1800 impiegando un terzo del tempo.
+     */
+    private const LATO_MASSIMO = 1400;
+
+    /**
+     * Le soglie di bianco e nero da provare, piu' il grigio senza soglia.
+     *
+     * Non ce n'e' una giusta per tutti i biglietti: su una scritta dorata
+     * lucida su fondo crema la soglia che funziona e' 105, su un biglietto
+     * stampato in nero su bianco basta il grigio. Si provano tutte e vince
+     * quella che tira fuori piu' recapiti -- che e' una cosa che si puo'
+     * contare, a differenza di "si legge meglio".
+     */
+    private const SOGLIE = [null, 95, 105, 115];
 
     /** Un OCR che non finisce in questo tempo non finira' comunque. */
     private const SECONDI_MASSIMI = 25;
@@ -161,44 +177,126 @@ class LettoreBiglietto
         return array_values(array_unique($righe));
     }
 
-    /** Il testo del biglietto secondo tesseract, sull'immagine preparata. */
+    /**
+     * Il testo del biglietto, scegliendo da solo come prepararlo.
+     *
+     * Una foto di biglietto puo' essere qualunque cosa: nero su bianco,
+     * oro lucido su crema, chiaro su fondo scuro. Non esiste una
+     * preparazione che vada bene per tutte, quindi se ne provano alcune e
+     * si tiene quella che produce piu' recapiti riconoscibili.
+     *
+     * Il primo biglietto vero -- oro in rilievo su fondo crema -- con la
+     * sola conversione in grigio dava zero: nessuna email, nessun numero.
+     * Con la soglia giusta esce tutto (Laura, 07/12/2026: "fa schifo").
+     */
     private function ocr(string $percorso): string
     {
-        $preparata = $this->preparaImmagine($percorso);
+        $base = $this->preparaImmagine($percorso);
 
-        try {
-            // `-` manda il risultato sullo standard output invece che su file.
-            // ita+eng perche' sui biglietti convivono "Responsabile acquisti"
-            // e "Sales Manager", e con una lingua sola la seconda si storpia.
-            return $this->esegui(['tesseract', $preparata, '-', '-l', 'ita+eng']);
-        } finally {
-            if ($preparata !== $percorso && is_file($preparata)) {
-                @unlink($preparata);
+        if (! $base) {
+            return $this->esegui(['tesseract', $percorso, '-', '-l', 'ita+eng']);
+        }
+
+        $migliore = '';
+        $punteggio = -1;
+
+        foreach (self::SOGLIE as $soglia) {
+            $file = $this->scrivi($base, $soglia);
+
+            if ($file === null) {
+                continue;
+            }
+
+            try {
+                // `-` manda il risultato sullo standard output invece che su
+                // file. ita+eng perche' sui biglietti convivono "Responsabile
+                // acquisti" e "Sales Manager", e con una lingua sola la
+                // seconda si storpia.
+                $testo = $this->esegui(['tesseract', $file, '-', '-l', 'ita+eng']);
+            } finally {
+                @unlink($file);
+            }
+
+            if (($p = $this->quantiRecapiti($testo)) > $punteggio) {
+                $punteggio = $p;
+                $migliore = $testo;
             }
         }
+
+        imagedestroy($base);
+
+        return $migliore;
     }
 
     /**
-     * Raddrizza, rimpicciolisce e scolora l'immagine prima dell'OCR.
+     * Quanto vale un testo: quante cose riconoscibili contiene.
+     *
+     * L'email pesa piu' del telefono perche' e' la piu' difficile da
+     * sbagliare per caso -- una chiocciola fra due parole non capita.
+     */
+    private function quantiRecapiti(string $testo): int
+    {
+        return 3 * preg_match_all('/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/', $testo)
+            + 2 * preg_match_all('/(?:\+39[\s.\-]?)?(?:0\d{1,3}|3\d{2})[\s.\-]?\d{3}[\s.\-]?\d{3,5}/', $testo)
+            + 2 * preg_match('#(?:https?://)?www\.[A-Za-z0-9.\-]+\.[A-Za-z]{2,}#', $testo);
+    }
+
+    /**
+     * Scrive su file una copia dell'immagine, eventualmente in bianco e nero.
+     *
+     * @param  \GdImage  $base
+     */
+    private function scrivi($base, ?int $soglia): ?string
+    {
+        $copia = imagecreatetruecolor(imagesx($base), imagesy($base));
+
+        if (! $copia) {
+            return null;
+        }
+
+        imagecopy($copia, $base, 0, 0, 0, 0, imagesx($base), imagesy($base));
+
+        if ($soglia !== null) {
+            for ($y = 0; $y < imagesy($copia); $y++) {
+                for ($x = 0; $x < imagesx($copia); $x++) {
+                    $luce = imagecolorat($copia, $x, $y) & 0xFF;
+                    imagesetpixel($copia, $x, $y, $luce < $soglia ? 0 : 0xFFFFFF);
+                }
+            }
+        }
+
+        $file = tempnam(sys_get_temp_dir(), 'biglietto_').'.png';
+        imagepng($copia, $file);
+        imagedestroy($copia);
+
+        return $file;
+    }
+
+    /**
+     * Raddrizza, rimpicciolisce e scolora la foto prima dell'OCR.
      *
      * Il raddrizzamento non e' un vezzo: una foto scattata col telefono in
-     * verticale arriva ruotata di 90 gradi e tesseract su un testo in
-     * verticale non legge niente. L'orientamento vero sta nell'EXIF.
+     * verticale arriva ruotata di 90 gradi, e su un testo coricato tesseract
+     * non legge niente. L'orientamento vero sta nell'EXIF -- il biglietto di
+     * prova aveva Orientation 6.
      *
-     * Il bianco e nero piu' contrasto aiuta sui biglietti stampati a colori,
-     * dove il testo chiaro su fondo colorato altrimenti si perde.
+     * Qui non si tocca il contrasto: il bianco e nero lo decide ocr(),
+     * provando piu' soglie. Un filtro di contrasto applicato qui le
+     * falserebbe tutte allo stesso modo.
+     *
+     * @return \GdImage|null
      */
-    private function preparaImmagine(string $percorso): string
+    private function preparaImmagine(string $percorso)
     {
         if (! function_exists('imagecreatefromstring')) {
-            return $percorso;
+            return null;
         }
 
         $contenuto = @file_get_contents($percorso);
         $img = $contenuto ? @imagecreatefromstring($contenuto) : false;
 
         if (! $img) {
-            return $percorso;
+            return null;
         }
 
         $img = $this->raddrizza($img, $percorso);
@@ -210,6 +308,7 @@ class LettoreBiglietto
         if ($lato > self::LATO_MASSIMO) {
             $scala = self::LATO_MASSIMO / $lato;
             $ridotta = imagescale($img, (int) round($l * $scala), (int) round($a * $scala));
+
             if ($ridotta) {
                 imagedestroy($img);
                 $img = $ridotta;
@@ -217,13 +316,8 @@ class LettoreBiglietto
         }
 
         imagefilter($img, IMG_FILTER_GRAYSCALE);
-        imagefilter($img, IMG_FILTER_CONTRAST, -25);
 
-        $destinazione = tempnam(sys_get_temp_dir(), 'biglietto_').'.png';
-        imagepng($img, $destinazione);
-        imagedestroy($img);
-
-        return $destinazione;
+        return $img;
     }
 
     /** @param \GdImage $img */
@@ -293,7 +387,34 @@ class LettoreBiglietto
     {
         preg_match_all('/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}/', $testo, $m);
 
-        return array_values(array_unique(array_map('mb_strtolower', $m[0])));
+        $trovate = array_values(array_unique(array_map('mb_strtolower', $m[0])));
+
+        // In ordine di affidabilita', non di apparizione. Sul primo biglietto
+        // vero l'OCR ne tirava fuori due dallo stesso indirizzario:
+        // "info@pasticceriamilady.it", giusta, e "segreteria@pasticcer.an",
+        // troncata a meta'. La prima della lista finisce nel campo, quindi
+        // l'ordine decide quale finisce in anagrafica.
+        usort($trovate, fn (string $a, string $b) => $this->fiducia($b) <=> $this->fiducia($a));
+
+        return $trovate;
+    }
+
+    /**
+     * Quanto fidarsi di un indirizzo letto da una foto.
+     *
+     * Un dominio finito in .it o .com e' quasi sempre vero; uno che finisce
+     * con due lettere qualunque e' spesso una parola tagliata dall'OCR. Fra
+     * due domini plausibili vince il piu' lungo: troncare accorcia, non
+     * allunga.
+     */
+    private function fiducia(string $email): int
+    {
+        $dominio = Str::after($email, '@');
+        $tld = Str::afterLast($dominio, '.');
+
+        $punti = in_array($tld, ['it', 'com', 'net', 'org', 'eu', 'info', 'biz'], true) ? 100 : 0;
+
+        return $punti + mb_strlen($dominio);
     }
 
     /**
