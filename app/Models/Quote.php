@@ -166,7 +166,10 @@ class Quote extends Model
                 $quote->syncInformationRequests();
             }
         });
-        static::deleted(fn (self $quote) => $quote->syncInformationRequests());
+        static::deleted(function (self $quote) {
+            $quote->syncInformationRequests();
+            $quote->sciogliOffertaRimastaSola();
+        });
         static::restored(fn (self $quote) => $quote->syncInformationRequests());
 
         // Le FK cascadeOnDelete() del DB non scattano piu' su un soft delete
@@ -177,6 +180,40 @@ class Quote extends Model
             $quote->quoteProducts->each->delete();
             $quote->emails->each->delete();
         });
+    }
+
+    /**
+     * Un'offerta mai inviata a cui resta un solo preventivo non e' piu'
+     * un'offerta: e' quel preventivo. Succede quando si crea un'alternativa
+     * e la si cancella subito: il gruppo restava, e il preventivo originale
+     * (gia' inviato e accettato da solo) compariva come "offerta in bozza"
+     * (OFF-2026-0030, La Dolciaria Mestrina, segnalato il 10/12/2026).
+     *
+     * Un'offerta gia' inviata resta com'e': il cliente l'ha vista cosi'.
+     */
+    protected function sciogliOffertaRimastaSola(): void
+    {
+        if (! $this->quote_group_id) {
+            return;
+        }
+
+        $group = QuoteGroup::withoutGlobalScopes()->find($this->quote_group_id);
+
+        if (! $group || $group->sent_at !== null || $group->emails()->exists()) {
+            return;
+        }
+
+        $rimasti = static::withoutGlobalScopes()
+            ->whereNull('deleted_at')
+            ->where('quote_group_id', $group->id)
+            ->get();
+
+        if ($rimasti->count() > 1) {
+            return;
+        }
+
+        $rimasti->each(fn (self $q) => $q->updateQuietly(['quote_group_id' => null]));
+        $group->delete();
     }
 
     /**
@@ -275,7 +312,12 @@ class Quote extends Model
             return null;
         }
 
-        $oggi = now()->toDateString();
+        // Il listino da guardare e' quello da cui vengono i prezzi. A
+        // dicembre si fanno gia' preventivi coi prezzi dell'anno dopo
+        // (Hotel Heidi, OFF-2026-0031, 10/12/2026): fermarli al 31/12
+        // dell'anno in corso li faceva scadere prima ancora che quei
+        // prezzi valessero.
+        $oggi = $this->inizioListinoDeiPrezzi() ?? now()->toDateString();
 
         $fine = DB::table('price_lists')
             ->join('suppliers', 'suppliers.id', '=', 'price_lists.supplier_id')
@@ -288,6 +330,32 @@ class Quote extends Model
         return $fine
             ? Carbon::parse($fine)->endOfDay()
             : now()->endOfYear();
+    }
+
+    /**
+     * Se le righe hanno il prezzo di un listino che deve ancora cominciare
+     * (quello dell'anno prossimo), il giorno in cui comincia. Null se i
+     * prezzi sono quelli in vigore.
+     */
+    private function inizioListinoDeiPrezzi(): ?string
+    {
+        $oggi = now()->toDateString();
+        $inizio = null;
+
+        /** @var QuoteProduct $riga */
+        foreach ($this->quoteProducts()->get(['product_id', 'price']) as $riga) {
+            $daQuando = ProductPrice::query()
+                ->where('product_id', $riga->product_id)
+                ->where('valid_from', '>', $oggi)
+                ->where('price', $riga->price)
+                ->min('valid_from');
+
+            if ($daQuando !== null && ($inizio === null || $daQuando < $inizio)) {
+                $inizio = (string) $daQuando;
+            }
+        }
+
+        return $inizio !== null ? substr($inizio, 0, 10) : null;
     }
 
     public static function nextNumberForTenant(?string $tenantId): string

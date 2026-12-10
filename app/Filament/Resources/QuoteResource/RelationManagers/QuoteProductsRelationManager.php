@@ -199,8 +199,9 @@ class QuoteProductsRelationManager extends RelationManager
                 ->searchable(),
             Forms\Components\FileUpload::make('copia_firmata_path')
                 ->label('Copia firmata')
-                ->disk('public')
-                ->directory('contratti-assistenza')
+                ->disk('local')
+                ->visibility('private')
+                ->directory('contratti-assistenza/copie-firmate')
                 ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
                 ->downloadable(),
             Forms\Components\Textarea::make('note')->label('Note')->rows(2),

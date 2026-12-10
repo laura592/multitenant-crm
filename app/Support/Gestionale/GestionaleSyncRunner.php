@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\EsecuzioneEureka;
 use App\Models\MachineUnit;
 use App\Models\MachineUnitPlacement;
+use App\Models\Material;
 use App\Models\Product;
 use App\Models\ServiceReport;
 use App\Models\Tenant;
@@ -1039,6 +1040,40 @@ class GestionaleSyncRunner
      *
      * @return array<int, array{machineUnit: MachineUnit, customer: Customer}>
      */
+    /**
+     * Una macchina creata a mano nel CRM prima che la matricola esistesse su
+     * Eureka resta senza articolo: il ciclo di importInstalledMachines()
+     * salta le matricole gia' note, e il suo rapportino non si poteva
+     * mandare al gestionale (Albergo All'Usignolo, 10/12/2026). Se Eureka
+     * dice di che articolo si tratta e il CRM lo conosce, lo colleghiamo.
+     * Un articolo gia' scelto non si tocca mai.
+     */
+    private function collegaArticoloEureka(MachineUnit $machineUnit, int $articleId): void
+    {
+        if ($machineUnit->product_id !== null || $machineUnit->material_id !== null) {
+            return;
+        }
+
+        $product = Product::query()->where('gestionale_code', $articleId)->first();
+        $material = $product ? null : Material::query()->where('gestionale_code', $articleId)->first();
+
+        if (! $product && ! $material) {
+            return;
+        }
+
+        MachineUnit::query()->whereKey($machineUnit->id)->update([
+            'product_id' => $product?->id,
+            'material_id' => $material?->id,
+        ]);
+        $machineUnit->product_id = $product?->id;
+        $machineUnit->material_id = $material?->id;
+
+        RegistroSync::movimento('sync-anagrafiche', 'articolo collegato alla macchina', [
+            'matricola' => $machineUnit->serial_number,
+            'articolo' => $product->name ?? $material?->code,
+        ]);
+    }
+
     private function importInstalledMachines(): array
     {
         $imported = [];
@@ -1051,7 +1086,7 @@ class GestionaleSyncRunner
         // presenza: serve per aggiornare eureka_billing_customer_code anche
         // sulle macchine gia' note, che altrimenti il ciclo sotto salterebbe
         // del tutto (era pensato solo per creare macchine nuove).
-        $knownMachineUnits = MachineUnit::query()->get(['id', 'serial_number', 'current_customer_id', 'eureka_billing_customer_code'])
+        $knownMachineUnits = MachineUnit::query()->get(['id', 'serial_number', 'current_customer_id', 'eureka_billing_customer_code', 'product_id', 'material_id'])
             ->keyBy(fn (MachineUnit $m) => MachineUnit::chiaveMatricola($m->serial_number));
 
         // Una macchina archiviata da una fusione non e' "sconosciuta": Eureka
@@ -1127,6 +1162,8 @@ class GestionaleSyncRunner
                             $known->eureka_billing_customer_code = $billingCode;
                             $known->save();
                         }
+
+                        $this->collegaArticoloEureka($known, $articleId);
                     }
 
                     continue;
@@ -1141,6 +1178,10 @@ class GestionaleSyncRunner
                 ])->filter()->implode(' ') ?: ($row['articolo'] ?? null);
 
                 $product = Product::query()->where('gestionale_code', $articleId)->first();
+                // Lavastoviglie, frigo, casette: l'articolo Eureka sta tra i
+                // materiali, e senza il rapportino non partiva ("il prodotto
+                // macchina non ha un codice Eureka collegato").
+                $material = $product ? null : Material::query()->where('gestionale_code', $articleId)->first();
 
                 // numero_doc_t23/data_documento sono il riferimento al DDT con cui
                 // Eureka dice che la macchina e' stata consegnata/installata (vedi
@@ -1181,6 +1222,7 @@ class GestionaleSyncRunner
                 if ($isNew) {
                     $machineUnit->fill([
                         'product_id' => $product?->id,
+                        'material_id' => $material?->id,
                         'model_name' => $modelName,
                         'status' => MachineUnit::STATUS_INSTALLATA,
                         'source' => MachineUnit::SOURCE_EUREKA,

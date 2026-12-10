@@ -314,8 +314,9 @@ class ContrattoAssistenzaResource extends Resource
                     Forms\Components\FileUpload::make('copia_firmata_path')
                         ->label('Copia firmata')
                         ->helperText('Il PDF o la scansione che è tornata indietro.')
-                        ->disk('public')
-                        ->directory('contratti-assistenza')
+                        ->disk('local')
+                        ->visibility('private')
+                        ->directory('contratti-assistenza/copie-firmate')
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
                         ->downloadable()
                         ->columnSpanFull(),
