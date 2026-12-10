@@ -65,19 +65,26 @@ class PartiteFornitori extends Page implements HasTable
     protected static ?string $slug = 'partite-fornitori';
 
     /**
-     * Due letture dello stesso archivio, come sui clienti.
+     * Due letture dello stesso archivio — ma QUI il default e' l'opposto
+     * di quello dei clienti, ed e' una scelta, non una svista.
      *
-     * Spenta (il default): solo cio' che e' gia' scaduto e resta a debito,
-     * cioe' i pagamenti in ritardo. Accesa: il SALDO di ogni fornitore con
-     * una partita aperta, crediti compresi.
+     * Di la' si parte dalle telefonate da fare, quindi solo chi e' scaduto
+     * e resta a debito. Qui partire di li' mostrava SETTE fornitori su 57
+     * (Laura, 10/12/2026: "sono poche"), e per due ragioni che sui
+     * fornitori non valgono:
      *
-     * Il modo "tutti i saldi" qui non e' un di piu'. Al 10/12/2026 il
-     * dare scaduto e' 19.594,79 e l'avere 50.812,48: senza questa vista
-     * quei cinquanta mila non si vedono da nessuna parte, e non sembrano
-     * credito vero — sembrano incassi e note di credito mai abbinati
-     * (Syncro System compare due volte quasi uguale sulla stessa fattura).
+     *  - non esiste NIENTE di non ancora scaduto: il filtro sullo scaduto
+     *    non toglie vecchie fatture, non toglie proprio niente;
+     *  - il netto maggiore di zero fa sparire fornitori interi. Vodafone
+     *    ha 4.008,69 di fatture scadute e spariva, perche' si porta dietro
+     *    piu' credito che debito — e quel credito e' il nodo, non la
+     *    risposta: la fattura 6531118278 compare tre volte, due delle
+     *    quali differiscono solo per una lettera maiuscola.
+     *
+     * Quindi si apre su tutte le posizioni aperte, crediti compresi, e il
+     * pulsante stringe a "solo quello che dobbiamo".
      */
-    public bool $tuttiISaldi = false;
+    public bool $tuttiISaldi = true;
 
     private const SENZA_NUMERO = PosizioneAperta::SENZA_NUMERO;
 
@@ -115,7 +122,7 @@ class PartiteFornitori extends Page implements HasTable
     {
         return [
             Actions\Action::make('modo')
-                ->label(fn () => $this->tuttiISaldi ? 'Solo quello scaduto' : 'Tutti i saldi')
+                ->label(fn () => $this->tuttiISaldi ? 'Solo quello che dobbiamo' : 'Tutte le partite aperte')
                 ->icon(fn () => $this->tuttiISaldi ? 'heroicon-o-banknotes' : 'heroicon-o-list-bullet')
                 ->color('gray')
                 ->action(function () {
@@ -218,6 +225,9 @@ class PartiteFornitori extends Page implements HasTable
             ]))
             ->paginated([25, 50, 100])
             ->emptyStateHeading(fn () => $this->tuttiISaldi ? 'Nessuna partita aperta' : 'Niente di scaduto da pagare')
+            ->description(fn () => $this->tuttiISaldi
+                ? 'Tutti i fornitori con una partita aperta, crediti compresi.'
+                : 'Solo chi è scaduto e resta a debito, al netto delle note di credito.')
             ->emptyStateIcon('heroicon-o-check-circle');
     }
 
