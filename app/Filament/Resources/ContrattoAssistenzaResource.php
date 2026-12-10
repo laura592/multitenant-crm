@@ -319,6 +319,28 @@ class ContrattoAssistenzaResource extends Resource
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
                         ->downloadable()
                         ->columnSpanFull(),
+                    // Firmato dal link: la copia sta sul disco privato e si
+                    // apre dalla rotta, non da /storage.
+                    Forms\Components\Placeholder::make('firma_online')
+                        ->label('Firmato online')
+                        ->visible(fn (?ContrattoAssistenza $record): bool => (bool) $record?->firmatoOnline())
+                        ->content(fn (?ContrattoAssistenza $record) => new HtmlString(
+                            e($record->firma_nome).', '.e($record->firma_luogo).', il '
+                            .$record->firmato_online_at?->timezone(config('app.timezone'))->format('d/m/Y \a\l\l\e H:i')
+                            .' (IP '.e($record->firma_ip).') · <a class="text-primary-600 underline" target="_blank" href="'
+                            .e(route('contratti-assistenza.firmato', $record)).'">Scarica il contratto firmato</a>'
+                        ))
+                        ->columnSpanFull(),
+                    Forms\Components\Placeholder::make('link_firma')
+                        ->label('Link per la firma')
+                        ->visible(fn (?ContrattoAssistenza $record): bool => (bool) $record?->public_token && $record->proposta())
+                        ->content(fn (?ContrattoAssistenza $record) => new HtmlString(
+                            '<a class="text-primary-600 underline" target="_blank" href="'.e($record->linkFirma()).'">'
+                            .e($record->linkFirma()).'</a>'
+                            .($record->client_view_count ? ' · aperto '.$record->client_view_count.' volte, l\'ultima il '
+                                .$record->client_last_viewed_at?->timezone(config('app.timezone'))->format('d/m/Y H:i') : ' · non ancora aperto')
+                        ))
+                        ->columnSpanFull(),
                 ]),
 
             Forms\Components\Section::make('Vita del contratto')
@@ -480,10 +502,11 @@ class ContrattoAssistenzaResource extends Resource
                     // Le stesse due condizioni di proposta(), in SQL: senza
                     // firma e senza copia rientrata.
                     ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
-                        'proposte' => $query->whereNull('firmato_il')->whereNull('copia_firmata_path'),
+                        'proposte' => $query->whereNull('firmato_il')->whereNull('copia_firmata_path')->whereNull('firmato_pdf_path'),
                         'firmati' => $query->where(fn (Builder $q) => $q
                             ->whereNotNull('firmato_il')
-                            ->orWhereNotNull('copia_firmata_path')),
+                            ->orWhereNotNull('copia_firmata_path')
+                            ->orWhereNotNull('firmato_pdf_path')),
                         default => $query,
                     }),
                 Tables\Filters\SelectFilter::make('tipo')
@@ -498,7 +521,7 @@ class ContrattoAssistenzaResource extends Resource
                             ->modelKeys())),
                 Tables\Filters\Filter::make('senza_copia')
                     ->label('Senza copia firmata')
-                    ->query(fn (Builder $query) => $query->whereNull('copia_firmata_path')),
+                    ->query(fn (Builder $query) => $query->whereNull('copia_firmata_path')->whereNull('firmato_pdf_path')),
                 Tables\Filters\Filter::make('senza_seconda_firma')
                     ->label('Senza la seconda firma')
                     ->query(fn (Builder $query) => $query->where('doppia_firma', false)),
@@ -684,7 +707,7 @@ class ContrattoAssistenzaResource extends Resource
 
         $mancano = [];
 
-        if (blank($record->copia_firmata_path)) {
+        if (! $record->haCopiaFirmata()) {
             $mancano[] = 'la copia firmata';
         }
 
@@ -757,12 +780,15 @@ class ContrattoAssistenzaResource extends Resource
         $nome = DisplayName::titleCase($record->customer?->company_name) ?: 'Cliente';
         $euro = fn (?float $n) => '€ '.number_format((float) $n, 2, ',', '.');
 
+        $tipi = $record->tipiDaFirmare();
+        $due = count($tipi) > 1;
+
         $righe = ['<p>Gentile '.e($nome).',</p>'];
-        $righe[] = '<p>in allegato i due contratti di assistenza Franke'
+        $righe[] = '<p>in allegato '.($due ? 'i due contratti' : 'il contratto').' di assistenza Franke'
             .($record->descrizione ? ' per '.e($record->descrizione) : '').'.</p>';
         $righe[] = '<ul>';
 
-        foreach ($record->opzioni() as $opzione) {
+        foreach (array_intersect_key($record->opzioni(), array_flip($tipi)) as $opzione) {
             $righe[] = '<li><strong>'.e($opzione['nome']).'</strong> — '
                 .(int) $opzione['percentuale'].'% del valore di listino, '
                 .$euro($opzione['canone']).' + IVA all\'anno'
@@ -771,8 +797,10 @@ class ContrattoAssistenzaResource extends Resource
         }
 
         $righe[] = '</ul>';
-        $righe[] = '<p>Se uno dei due vi interessa, basta firmarlo e rimandarcelo: sull\'ultima pagina '
-            .'ci sono due firme, servono entrambe.</p>';
+        // Il link per firmare lo aggiunge la mail stessa, sotto questo testo.
+        $righe[] = '<p>'.($due ? 'Può scegliere quello che preferisce e firmarlo' : 'Può firmarlo')
+            .' direttamente online, dal pulsante qui sotto. Se preferisce la carta, basta stamparlo, '
+            .'firmarlo e rimandarcelo: sull\'ultima pagina ci sono due firme, servono entrambe.</p>';
         $righe[] = '<p>Restiamo a disposizione per qualsiasi chiarimento.</p>';
         $righe[] = '<p>Grazie,<br>'.e($record->tenant?->legal_name ?: ($record->tenant?->name ?: config('app.name'))).'</p>';
 
@@ -788,8 +816,7 @@ class ContrattoAssistenzaResource extends Resource
      */
     protected static function nomiAllegati(ContrattoAssistenza $record, array $offerte, array $altri): array
     {
-        $nomi = collect(Tariffa::TIPI)
-            ->keys()
+        $nomi = collect($record->tipiDaFirmare())
             ->map(fn (string $tipo) => ContrattoAssistenzaPdf::nomeFile($record, $tipo))
             ->all();
 
@@ -815,7 +842,9 @@ class ContrattoAssistenzaResource extends Resource
         try {
             $allegati = [];
 
-            foreach (array_keys(Tariffa::TIPI) as $tipo) {
+            // Gli stessi contratti che il cliente trova da firmare nel link:
+            // tutti e due, o solo quello gia' scelto sulla riga del preventivo.
+            foreach ($record->tipiDaFirmare() as $tipo) {
                 $allegati[] = [
                     'nome' => ContrattoAssistenzaPdf::nomeFile($record, $tipo),
                     'contenuto' => ContrattoAssistenzaPdf::creaDaContratto($record, $tipo),
@@ -843,7 +872,7 @@ class ContrattoAssistenzaResource extends Resource
 
             Mail::to($data['recipient_email'])
                 ->cc($cc)
-                ->send(new ContrattoAssistenzaMail($record, $allegati, $data['custom_message'] ?? null));
+                ->send(new ContrattoAssistenzaMail($record, $allegati, $data['custom_message'] ?? null, $record->linkFirma()));
 
             $record->forceFill(['proposta_inviata_il' => now()])->save();
 

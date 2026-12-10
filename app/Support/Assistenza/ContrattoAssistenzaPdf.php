@@ -72,6 +72,55 @@ final class ContrattoAssistenzaPdf
         );
     }
 
+    /**
+     * Il contratto firmato online: lo stesso PDF che il cliente ha letto, con
+     * in fondo la pagina delle due firme.
+     *
+     * Le firme non si stampano sopra i riquadri del testo dell'ufficio: quel
+     * PDF lo aggiorna l'ufficio da Documenti, e una firma messa a coordinate
+     * fisse finirebbe in mezzo a un articolo alla prima revisione. La pagina
+     * in fondo dice anche l'impronta del contratto prima della firma, cosi'
+     * che le pagine davanti non si possano cambiare senza che si veda.
+     *
+     * Le due firme arrivano come byte PNG.
+     *
+     * @param  array{nome: string, luogo: string, firma: string, firma_clausole: string, ip: ?string, user_agent: ?string, quando: \Carbon\CarbonInterface}  $firma
+     */
+    public static function firmato(Registrato $contratto, string $tipo, array $firma): string
+    {
+        $contratto->loadMissing(['customer', 'tenant']);
+        $testo = self::creaDaContratto($contratto, $tipo);
+        $png = fn (string $byte) => 'data:image/png;base64,'.base64_encode($byte);
+
+        $pagina = Pdf::loadView('pdf.contratto-assistenza-firma', [
+            'tenant' => $contratto->tenant,
+            'cliente' => $contratto->customer,
+            'nome' => ContrattoAssistenza::nome($tipo),
+            'canone' => $contratto->canoneDi($tipo),
+            'firmatario' => $firma['nome'],
+            'luogo' => $firma['luogo'],
+            'firma' => $png($firma['firma']),
+            'firmaClausole' => $png($firma['firma_clausole']),
+            'firmatoIl' => $firma['quando'],
+            'ip' => $firma['ip'],
+            'userAgent' => $firma['user_agent'],
+            'impronta' => hash('sha256', $testo),
+        ])->setPaper('a4')->output();
+
+        $pdf = new Fpdi('P', 'mm', 'A4');
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->SetMargins(0, 0, 0);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->SetTitle('Contratto '.ContrattoAssistenza::nome($tipo).' firmato');
+        $pdf->SetCreator('Alex CRM');
+
+        self::accoda($pdf, StreamReader::createByString($testo));
+        self::accoda($pdf, StreamReader::createByString($pagina));
+
+        return $pdf->Output('', 'S');
+    }
+
     /** Come si chiama il file che scarica il cliente. */
     public static function nomeFile(Registrato $contratto, string $tipo): string
     {

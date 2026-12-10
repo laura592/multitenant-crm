@@ -29,6 +29,7 @@ class ContrattoAssistenzaMail extends Mailable
         public ContrattoAssistenza $contratto,
         public array $allegati,
         public ?string $customMessage = null,
+        public ?string $linkFirma = null,
     ) {}
 
     public function envelope(): Envelope
@@ -44,6 +45,7 @@ class ContrattoAssistenzaMail extends Mailable
                 'cliente' => $this->contratto->customer,
                 'contratto' => $this->contratto,
                 'customMessage' => $this->customMessage,
+                'linkFirma' => $this->linkFirma,
             ],
         );
     }

@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Resources\ContrattoAssistenzaResource;
+use App\Models\ContrattoAssistenza as Registrato;
 use App\Models\Quote;
 use App\Models\QuoteProduct;
 use App\Support\Assistenza\ContrattoAssistenza;
 use App\Support\Assistenza\ContrattoAssistenzaPdf;
 use App\Support\Assistenza\ModelloContrattoMancante;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -50,5 +53,17 @@ class ContrattoAssistenzaController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'inline; filename="'.$nome.'"',
         ]);
+    }
+
+    /** La copia firmata online, dal pannello. */
+    public function firmato(Registrato $contratto)
+    {
+        abort_unless(ContrattoAssistenzaResource::canView($contratto), 403);
+        abort_unless($contratto->firmato_pdf_path && Storage::disk('local')->exists($contratto->firmato_pdf_path), 404);
+
+        return Storage::disk('local')->response(
+            $contratto->firmato_pdf_path,
+            Str::replaceLast('.pdf', '-firmato.pdf', ContrattoAssistenzaPdf::nomeFile($contratto, (string) $contratto->tipo)),
+        );
     }
 }

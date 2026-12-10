@@ -57,7 +57,19 @@ class ContrattoAssistenza extends Model
         'disdetta_mezzo',
         'fatturato_fino_al',
         'note',
+        'firmato_online_at',
+        'firma_nome',
+        'firma_luogo',
+        'firma_path',
+        'firma_clausole_path',
+        'firmato_pdf_path',
+        'firmato_pdf_sha256',
+        'firma_ip',
+        'firma_user_agent',
     ];
+
+    /** Il link della firma: chi ce l'ha e' il cliente, come per i preventivi. */
+    protected $hidden = ['public_token'];
 
     protected $casts = [
         'canone' => 'decimal:2',
@@ -69,6 +81,9 @@ class ContrattoAssistenza extends Model
         'doppia_firma' => 'boolean',
         'disdetto_il' => 'date',
         'fatturato_fino_al' => 'date',
+        'client_first_viewed_at' => 'datetime',
+        'client_last_viewed_at' => 'datetime',
+        'firmato_online_at' => 'datetime',
     ];
 
     protected static function booted(): void
@@ -188,7 +203,57 @@ class ContrattoAssistenza extends Model
      */
     public function proposta(): bool
     {
-        return $this->firmato_il === null && blank($this->copia_firmata_path);
+        return $this->firmato_il === null && ! $this->haCopiaFirmata();
+    }
+
+    /** La carta firmata c'e': scansionata e caricata, o firmata online. */
+    public function haCopiaFirmata(): bool
+    {
+        return filled($this->copia_firmata_path) || filled($this->firmato_pdf_path);
+    }
+
+    public function firmatoOnline(): bool
+    {
+        return $this->firmato_online_at !== null;
+    }
+
+    /**
+     * Fra quali contratti sceglie il cliente.
+     *
+     * Se il tipo e' gia' scritto la scelta e' fatta — a Kopac e' partito il
+     * solo Full, com'era sulla riga del preventivo — e proporgli anche
+     * l'Easy al momento di firmare vorrebbe dire rimettere in discussione
+     * un prezzo gia' concordato. Altrimenti tutti e due, come nella mail.
+     *
+     * @return array<int, string>
+     */
+    public function tipiDaFirmare(): array
+    {
+        return filled($this->tipo) ? [(string) $this->tipo] : array_keys(Tariffa::TIPI);
+    }
+
+    /**
+     * Il link personale per la firma. Nasce al primo invio e poi resta lo
+     * stesso: una mail mandata di nuovo non spegne quella di prima.
+     */
+    public function linkFirma(): string
+    {
+        if (! $this->public_token) {
+            $this->forceFill(['public_token' => \Illuminate\Support\Str::random(48)])->saveQuietly();
+        }
+
+        return route('client.contratto.show', ['token' => $this->public_token]);
+    }
+
+    public function registraVisita(): void
+    {
+        $adesso = now();
+
+        $this->forceFill([
+            'client_first_viewed_at' => $this->client_first_viewed_at ?? $adesso,
+            'client_last_viewed_at' => $adesso,
+            'client_view_count' => (int) $this->client_view_count + 1,
+        ])->saveQuietly();
     }
 
     /**

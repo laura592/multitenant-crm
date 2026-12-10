@@ -14,6 +14,10 @@
 {!! \App\Support\HtmlSicuro::filtra($customMessage ?? '') !!}
 </x-mail.box>
 
+@if($linkFirma ?? null)
+<x-mail.contratto-link :url="$linkFirma" :due="count($contratto->tipiDaFirmare()) > 1" />
+@endif
+
 <x-slot:footer>
 <x-mail.footer-tenant :tenant="$tenant" />
 </x-slot:footer>

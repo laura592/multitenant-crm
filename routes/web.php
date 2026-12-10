@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ContrattoAssistenzaController;
+use App\Http\Controllers\ContrattoClientController;
 use App\Http\Controllers\ContrattoNoleggioController;
 use App\Http\Controllers\CustomerSchedaAnagraficaController;
 use App\Http\Controllers\FatturaEurekaController;
@@ -52,6 +53,22 @@ Route::prefix('preventivo/{token}')
             ->name('client.quote.respond');
     });
 
+// Il contratto di assistenza da firmare online, come il preventivo: il
+// token nel link e' la chiave (vedi ContrattoClientController).
+Route::prefix('contratto/{token}')
+    ->where(['token' => '[A-Za-z0-9]{32,64}'])
+    ->middleware(NoIndex::class)
+    ->group(function () {
+        Route::get('/', [ContrattoClientController::class, 'show'])->name('client.contratto.show');
+        Route::get('pdf/{tipo}', [ContrattoClientController::class, 'pdf'])
+            ->where('tipo', '[a-z]+')
+            ->name('client.contratto.pdf');
+        Route::get('firmato', [ContrattoClientController::class, 'firmato'])->name('client.contratto.firmato');
+        Route::post('/', [ContrattoClientController::class, 'store'])
+            ->middleware('throttle:10,1')
+            ->name('client.contratto.firma');
+    });
+
 // SetPermissionsTeamId: queste rotte stanno fuori dal pannello, dove
 // Filament non ha risolto nessun tenant e i ruoli per-team di
 // spatie/laravel-permission resterebbero invisibili a $user->can().
@@ -76,6 +93,9 @@ Route::middleware(['auth', SetPermissionsTeamId::class])->group(function () {
         ->whereIn('file', ['firma', 'pdf'])
         ->name('quote-responses.file');
     Route::get('quotes/{quote}/contratti/{quoteProduct}', ContrattoAssistenzaController::class)->name('quotes.contratto');
+    // La copia firmata online sta sul disco privato: si apre da qui.
+    Route::get('contratti-assistenza/{contratto}/firmato', [ContrattoAssistenzaController::class, 'firmato'])
+        ->name('contratti-assistenza.firmato');
     Route::get('noleggi/{noleggio}/contratto', ContrattoNoleggioController::class)->name('noleggi.contratto');
     Route::get('customers/{customer}/scheda-anagrafica', CustomerSchedaAnagraficaController::class)
         ->name('customers.scheda-anagrafica');
