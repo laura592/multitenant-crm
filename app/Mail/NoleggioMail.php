@@ -17,7 +17,10 @@ class NoleggioMail extends Mailable
 
     public function __construct(
         public Noleggio $noleggio,
-        public string $pdfContent,
+        // null = mail senza il contratto in allegato. Si manda cosi' quando
+        // il contratto e' gia' in mano al cliente (portato a mano, o
+        // rimandato dopo una telefonata): vedi il modulo d'invio.
+        public ?string $pdfContent,
         public string $nomeFile,
         public ?string $customMessage = null,
         public ?string $subjectText = null,
@@ -37,14 +40,21 @@ class NoleggioMail extends Mailable
                 'cliente' => $this->noleggio->customer,
                 'customMessage' => $this->customMessage,
                 'subjectText' => $this->subjectText,
+                // La riga prestampata "Allegato: il contratto completo" non
+                // si puo' stampare quando l'allegato non c'e'.
+                'conAllegato' => $this->pdfContent !== null,
             ],
         );
     }
 
     public function attachments(): array
     {
+        if ($this->pdfContent === null) {
+            return [];
+        }
+
         return [
-            Attachment::fromData(fn () => $this->pdfContent, $this->nomeFile)->withMime('application/pdf'),
+            Attachment::fromData(fn (): string => (string) $this->pdfContent, $this->nomeFile)->withMime('application/pdf'),
         ];
     }
 }

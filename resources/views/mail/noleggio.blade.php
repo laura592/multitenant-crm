@@ -78,10 +78,12 @@
 	</tbody>
 </table>
 
+@if($conAllegato ?? true)
 <div style="margin-top:12px;color:#475569;font-size:13px;">
 	<strong>Allegato:</strong> il contratto completo, con il dettaglio di cosa è compreso nel
 	{{ $aBattuta ? 'corrispettivo' : 'canone' }}.
 </div>
+@endif
 
 {{-- Chiusura prestampata, come nelle offerte: sta qui e non nel testo
      modificabile, cosi' viene dopo il riepilogo invece che in mezzo alla

@@ -1098,7 +1098,31 @@ class NoleggioResource extends Resource
                 ->label('Oggetto')
                 ->required()
                 ->default(fn (Noleggio $record) => static::oggettoEmail($record)),
-            AllegatiEmail::make(fn (?Noleggio $record) => $record ? [static::nomeFile($record)] : []),
+            // ACCESO di default, al contrario dei preventivi e dei
+            // contratti di assistenza.
+            //
+            // Li' l'allegato si spegne perche' il documento vive sulla
+            // pagina del cliente, e dal link si sa anche quando l'ha
+            // aperto. Il noleggio quella pagina non ce l'ha: il PDF e'
+            // l'unico modo in cui il contratto viaggia, quindi spegnerlo e'
+            // l'eccezione — la mail che accompagna un contratto gia'
+            // consegnato a mano, o che lo richiama dopo una telefonata.
+            Forms\Components\Toggle::make('allega_pdf')
+                ->label('Allega il PDF del contratto')
+                ->helperText('Spento, la mail parte senza il contratto: il noleggio non ha una pagina del cliente, quindi il documento deve essergli già arrivato per altra via.')
+                ->default(true)
+                ->live()
+                ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, ?Noleggio $record, bool $state): void {
+                    // Il testo cambia solo se e' ancora quello di partenza:
+                    // chi l'ha riscritto a mano non se lo vede buttare via
+                    // premendo un interruttore.
+                    if ($record !== null && $get('custom_message') === static::testoEmail($record, ! $state)) {
+                        $set('custom_message', static::testoEmail($record, $state));
+                    }
+                }),
+            AllegatiEmail::make(fn (?Noleggio $record, Forms\Get $get) => $record && ($get('allega_pdf') ?? true)
+                ? [static::nomeFile($record)]
+                : []),
             Forms\Components\RichEditor::make('custom_message')
                 ->label('Testo email (modificabile)')
                 ->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'link', 'undo', 'redo'])
@@ -1114,7 +1138,12 @@ class NoleggioResource extends Resource
             .' — '.(DisplayName::titleCase($record->customer?->company_name) ?: 'proposta');
     }
 
-    public static function testoEmail(Noleggio $record): string
+    /**
+     * Il testo di partenza. Con l'allegato nomina il PDF, senza non puo':
+     * promettere un contratto che non parte e' il modo piu' veloce per
+     * farsi richiamare (vedi il modulo d'invio, allega_pdf).
+     */
+    public static function testoEmail(Noleggio $record, bool $conPdf = true): string
     {
         $nome = DisplayName::titleCase($record->customer?->company_name)
             ?: (DisplayName::titleCase($record->customer?->full_name) ?: 'Cliente');
@@ -1128,7 +1157,9 @@ class NoleggioResource extends Resource
 
         return implode('', [
             '<p>Gentile '.e($nome).',</p>',
-            '<p>in allegato il contratto di noleggio operativo con il dettaglio di quanto è compreso '.$compreso.'.</p>',
+            $conPdf
+                ? '<p>in allegato il contratto di noleggio operativo con il dettaglio di quanto è compreso '.$compreso.'.</p>'
+                : '<p>le riepiloghiamo qui sotto il contratto di noleggio operativo, con quanto è compreso '.$compreso.'.</p>',
             '<p>Se le condizioni sono di suo gradimento, può restituircelo firmato per accettazione.</p>',
         ]);
     }
@@ -1147,7 +1178,9 @@ class NoleggioResource extends Resource
                 ->cc($cc)
                 ->send(new NoleggioMail(
                     $record,
-                    static::buildPdf($record)->output(),
+                    // Il PDF si costruisce solo se parte: su un noleggio con
+                    // dodici macchine non e' un disegno gratis.
+                    ($data['allega_pdf'] ?? true) ? static::buildPdf($record)->output() : null,
                     static::nomeFile($record),
                     $data['custom_message'] ?? null,
                     $data['subject'] ?? static::oggettoEmail($record),
