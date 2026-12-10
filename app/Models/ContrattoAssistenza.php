@@ -382,6 +382,16 @@ class ContrattoAssistenza extends Model
             return false;
         }
 
+        // Un contratto che deve ancora partire non si fattura. La
+        // condizione c'era solo in daFatturareQuery(), cioe' solo dove si
+        // passa dal SQL: la colonna dell'elenco e il riquadro della scheda
+        // chiamano daFatturare() sul singolo contratto e dicevano "da
+        // fatturare" su un Easy-Service che si attiva fra un anno
+        // (Milar, decorrenza 03/12/2027 — Laura, 10/12/2026).
+        if ($this->decorrenza->isFuture()) {
+            return false;
+        }
+
         $inizioAnnualita = $this->prossimaScadenza()->copy()->subYear();
 
         return $this->fatturato_fino_al === null
