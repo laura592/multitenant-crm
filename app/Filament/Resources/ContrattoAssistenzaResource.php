@@ -774,7 +774,17 @@ class ContrattoAssistenzaResource extends Resource
                 ->acceptedFileTypes(['application/pdf'])
                 ->live()
                 ->columnSpanFull(),
-            AllegatiEmail::make(fn (Forms\Get $get) => static::nomiAllegati($record, (array) $get('offerte_caffe'), (array) $get('altri_allegati'))),
+            // Spento di default, come sui preventivi dal 26/11/2026: col
+            // solo link il cliente firma online e si sa quando apre la
+            // pagina, mentre di un PDF in allegato non si sa niente. Acceso
+            // torna la coppia di contratti attaccata alla mail, per chi
+            // preferisce stampare.
+            Forms\Components\Toggle::make('allega_pdf')
+                ->label('Allega anche i PDF dei contratti')
+                ->helperText('Spento, il cliente li apre e li firma dalla sua pagina e sappiamo quando lo fa. Acceso, viaggiano in allegato e di aperture non si sa niente.')
+                ->default(false)
+                ->live(),
+            AllegatiEmail::make(fn (Forms\Get $get) => static::nomiAllegati($record, (bool) $get('allega_pdf'), (array) $get('offerte_caffe'), (array) $get('altri_allegati'))),
             Forms\Components\RichEditor::make('custom_message')
                 ->label('Testo email (modificabile)')
                 ->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'link', 'undo', 'redo'])
@@ -796,7 +806,9 @@ class ContrattoAssistenzaResource extends Resource
         $due = count($tipi) > 1;
 
         $righe = ['<p>Gentile '.e($nome).',</p>'];
-        $righe[] = '<p>in allegato '.($due ? 'i due contratti' : 'il contratto').' di assistenza Franke'
+        // Non si nomina l'allegato: i PDF partono solo se glielo si chiede
+        // nel modulo d'invio, mentre il link sotto c'e' sempre.
+        $righe[] = '<p>le proponiamo '.($due ? 'i due contratti' : 'il contratto').' di assistenza Franke'
             .($record->descrizione ? ' per '.e($record->descrizione) : '').'.</p>';
         $righe[] = '<ul>';
 
@@ -826,11 +838,13 @@ class ContrattoAssistenzaResource extends Resource
      * @param  array<int|string, mixed>  $altri
      * @return array<int, string>
      */
-    protected static function nomiAllegati(ContrattoAssistenza $record, array $offerte, array $altri): array
+    protected static function nomiAllegati(ContrattoAssistenza $record, bool $conPdf, array $offerte, array $altri): array
     {
-        $nomi = collect($record->tipiDaFirmare())
-            ->map(fn (string $tipo) => ContrattoAssistenzaPdf::nomeFile($record, $tipo))
-            ->all();
+        $nomi = $conPdf
+            ? collect($record->tipiDaFirmare())
+                ->map(fn (string $tipo) => ContrattoAssistenzaPdf::nomeFile($record, $tipo))
+                ->all()
+            : [];
 
         foreach (OffertaCaffe::query()->whereIn('id', array_filter($offerte))->get() as $offerta) {
             $nomi[] = OffertaCaffePdf::nomeFile($offerta);
@@ -855,8 +869,10 @@ class ContrattoAssistenzaResource extends Resource
             $allegati = [];
 
             // Gli stessi contratti che il cliente trova da firmare nel link:
-            // tutti e due, o solo quello gia' scelto sulla riga del preventivo.
-            foreach ($record->tipiDaFirmare() as $tipo) {
+            // tutti e due, o solo quello gia' scelto sulla riga del
+            // preventivo. Partono in allegato solo se glielo si chiede:
+            // altrimenti vivono sulla sua pagina, dove li firma.
+            foreach ($data['allega_pdf'] ?? false ? $record->tipiDaFirmare() : [] as $tipo) {
                 $allegati[] = [
                     'nome' => ContrattoAssistenzaPdf::nomeFile($record, $tipo),
                     'contenuto' => ContrattoAssistenzaPdf::creaDaContratto($record, $tipo),
