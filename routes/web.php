@@ -96,6 +96,8 @@ Route::middleware(['auth', SetPermissionsTeamId::class])->group(function () {
     // La copia firmata online sta sul disco privato: si apre da qui.
     Route::get('contratti-assistenza/{contratto}/firmato', [ContrattoAssistenzaController::class, 'firmato'])
         ->name('contratti-assistenza.firmato');
+    Route::get('contratti-assistenza/{contratto}/copia-firmata', [ContrattoAssistenzaController::class, 'copiaFirmata'])
+        ->name('contratti-assistenza.copia-firmata');
     Route::get('noleggi/{noleggio}/contratto', ContrattoNoleggioController::class)->name('noleggi.contratto');
     Route::get('customers/{customer}/scheda-anagrafica', CustomerSchedaAnagraficaController::class)
         ->name('customers.scheda-anagrafica');

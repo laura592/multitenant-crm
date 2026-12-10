@@ -320,6 +320,17 @@ class ContrattoAssistenzaResource extends Resource
                         ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png'])
                         ->downloadable()
                         ->columnSpanFull(),
+                    // Il campo qui sopra salva sul disco privato, che non sa
+                    // costruire URL: l'anteprima di Filament resta muta e il
+                    // file sembra non esserci. Il link vero sta qui.
+                    Forms\Components\Placeholder::make('copia_firmata_link')
+                        ->label('')
+                        ->visible(fn (?ContrattoAssistenza $record): bool => (bool) $record?->copia_firmata_path)
+                        ->content(fn (?ContrattoAssistenza $record) => new HtmlString(
+                            '<a class="text-primary-600 underline" target="_blank" href="'
+                            .e(route('contratti-assistenza.copia-firmata', $record)).'">Apri la copia firmata</a>'
+                        ))
+                        ->columnSpanFull(),
                     // Firmato dal link: la copia sta sul disco privato e si
                     // apre dalla rotta, non da /storage.
                     Forms\Components\Placeholder::make('firma_online')

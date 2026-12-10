@@ -55,6 +55,28 @@ class ContrattoAssistenzaController extends Controller
         ]);
     }
 
+    /**
+     * La scansione rientrata, caricata a mano nel pannello.
+     *
+     * Serve una rotta perche' il file sta sul disco privato, che non sa
+     * costruire URL: senza, il campo "Copia firmata" accetta il PDF, lo
+     * salva, e poi non lo fa piu' vedere a nessuno (Laura, 10/12/2026).
+     */
+    public function copiaFirmata(Registrato $contratto)
+    {
+        abort_unless(ContrattoAssistenzaResource::canView($contratto), 403);
+        abort_unless($contratto->copia_firmata_path && Storage::disk('local')->exists($contratto->copia_firmata_path), 404);
+
+        // L'estensione e' quella del file caricato: la scansione puo'
+        // tornare indietro anche come foto.
+        $estensione = pathinfo($contratto->copia_firmata_path, PATHINFO_EXTENSION) ?: 'pdf';
+
+        return Storage::disk('local')->response(
+            $contratto->copia_firmata_path,
+            Str::replaceLast('.pdf', '-firmato.'.$estensione, ContrattoAssistenzaPdf::nomeFile($contratto, (string) $contratto->tipo)),
+        );
+    }
+
     /** La copia firmata online, dal pannello. */
     public function firmato(Registrato $contratto)
     {
