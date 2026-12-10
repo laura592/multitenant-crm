@@ -5,6 +5,8 @@ namespace App\Filament\Pages;
 use App\Filament\Resources\CustomerResource;
 use App\Models\Customer;
 use App\Models\EurekaPartitaAperta;
+use App\Models\SollecitoPagamento;
+use App\Models\Tenant;
 use App\Support\DisplayName;
 use App\Support\Scaduto\PosizioneAperta;
 use App\Support\Scaduto\SollecitiPagamento;
@@ -59,6 +61,17 @@ class DettaglioScaduto extends Page implements HasTable
     public string $tipo = EurekaPartitaAperta::TIPO_CLIENTE;
 
     public ?Customer $cliente = null;
+
+    /**
+     * Quali fatture di questo cliente gli abbiamo davvero chiesto, e quando.
+     *
+     * Calcolata una volta per richiesta e tenuta qui: la tabella la
+     * interroga una volta per riga, e questa pagina non pagina (a Santa
+     * Croce sono 23 righe).
+     *
+     * @var array<string, string>|null
+     */
+    private ?array $sollecitate = null;
 
     /**
      * Il dettaglio di una posizione scaduta segue l'elenco: un permesso
@@ -255,6 +268,58 @@ class DettaglioScaduto extends Page implements HasTable
         ]));
     }
 
+    /** Gemella di ScadutoClienti::tenantId: ?Model non dice che ha un id. */
+    private static function tenantId(): ?string
+    {
+        $tenant = Filament::getTenant();
+
+        return $tenant instanceof Tenant ? $tenant->id : null;
+    }
+
+    /**
+     * Anno e numero come li scrive la fotografia del sollecito: e' l'unica
+     * chiave che regge, perche' l'id della partita cambia a ogni import e
+     * nel sollecito non c'e' (vedi la migrazione 2026_11_27_203000).
+     */
+    private static function chiave(EurekaPartitaAperta $partita): string
+    {
+        return $partita->anno.'/'.$partita->numero_fattura;
+    }
+
+    /**
+     * Per ogni fattura di questo cliente, il giorno dell'ULTIMO sollecito
+     * riuscito che la nominava.
+     *
+     * @return array<string, string>
+     */
+    private function fattureSollecitate(): array
+    {
+        if ($this->sollecitate !== null) {
+            return $this->sollecitate;
+        }
+
+        $mappa = [];
+
+        // In ordine di data: l'ultimo che passa sovrascrive, e quello che
+        // resta e' il sollecito piu' recente in cui la fattura compariva.
+        foreach (SollecitoPagamento::query()
+            ->where('tenant_id', self::tenantId())
+            ->where('gestionale_code', $this->codice)
+            ->where('status', SollecitoPagamento::STATO_INVIATO)
+            ->orderBy('created_at')
+            ->get() as $sollecito) {
+            foreach ($sollecito->partite as $partita) {
+                if (! ($partita['allegata'] ?? false)) {
+                    continue;
+                }
+
+                $mappa[$partita['anno'].'/'.$partita['numero']] = $sollecito->created_at->format('d/m/Y');
+            }
+        }
+
+        return $this->sollecitate = $mappa;
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -332,6 +397,30 @@ class DettaglioScaduto extends Page implements HasTable
                     ->badge()
                     ->color('gray')
                     ->placeholder('non indicato'),
+
+                // "A questa gli abbiamo scritto?", fattura per fattura.
+                // Nell'elenco la stessa domanda si fa per cliente, qui
+                // serve per riga: al telefono il cliente nomina UNA
+                // fattura, e dire "le ho mandato tutto" quando quella
+                // fattura e' nata dopo l'ultimo sollecito e' il modo per
+                // dargli ragione.
+                //
+                // Marca solo le fatture ALLEGATE davvero: la mail elenca
+                // quelle e solo quelle (resources/views/mail/
+                // sollecito-pagamento.blade.php), e una partita rimasta
+                // fuori non gliel'abbiamo nominata — nella fotografia c'e'
+                // lo stesso, col motivo, ma nominata non e'.
+                Tables\Columns\TextColumn::make('sollecitata')
+                    ->label('Chiesta')
+                    ->placeholder('')
+                    ->getStateUsing(fn (EurekaPartitaAperta $record): ?string => ($quando = $this->fattureSollecitate()[self::chiave($record)] ?? null)
+                        ? 'il '.$quando
+                        : null)
+                    ->color('gray')
+                    ->size('sm')
+                    // I fornitori non si sollecitano: la stessa pagina
+                    // serve le due anagrafiche (vedi $tipo).
+                    ->visible($this->tipo === EurekaPartitaAperta::TIPO_CLIENTE),
 
                 Tables\Columns\TextColumn::make('saldo')
                     ->label('Importo')
