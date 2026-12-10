@@ -186,21 +186,37 @@ class ImportEurekaFatture extends Command
         $righeDocumento = $this->righeCheParlanoDiAcconti($client, $dal);
 
         $acconti = [];
+        $dateAcconti = [];
         $detrazioni = [];
         $saldati = [];
         $ambigue = [];
+        $orfane = [];
+
+        // Primo giro: quali acconti esistono, e quando. Serve PRIMA di
+        // leggere le detrazioni, perche' una detrazione che nomina un
+        // numero va confrontata con gli acconti davvero emessi.
+        foreach ($righeDocumento as $r) {
+            if (preg_match(self::VERBO_DETRARRE, mb_strtoupper((string) ($r['descrizione_riga'] ?? '')))) {
+                continue;
+            }
+
+            if (! in_array($r['tipo_doc'] ?? '', ['FA', 'FAD'], true)) {
+                continue;
+            }
+
+            $cliente = (string) ($r['id_f15'] ?? '');
+            $chiave = $this->chiaveDocumento($cliente, $r['numero'] ?? '', $this->anno($r['data'] ?? null));
+
+            $acconti[$chiave] = true;
+            $dateAcconti[$cliente][$chiave] = $this->data($r['data'] ?? null) ?? '';
+        }
 
         foreach ($righeDocumento as $r) {
             $descrizione = mb_strtoupper((string) ($r['descrizione_riga'] ?? ''));
             $cliente = (string) ($r['id_f15'] ?? '');
             $anno = $this->anno($r['data'] ?? null);
 
-            // Non e' una detrazione: se sta su un FA/FAD, e' l'acconto stesso.
             if (! preg_match(self::VERBO_DETRARRE, $descrizione)) {
-                if (in_array($r['tipo_doc'] ?? '', ['FA', 'FAD'], true)) {
-                    $acconti[$this->chiaveDocumento($cliente, $r['numero'] ?? '', $anno)] = true;
-                }
-
                 continue;
             }
 
@@ -239,7 +255,25 @@ class ImportEurekaFatture extends Command
 
             // Senza anno nella dicitura la chiave resta "qualunque anno":
             // e' tutto cio' che si sa, e vale come prima.
-            $saldati[$cliente.'|'.$numeroAcconto.'|'.$this->annoDaDicitura($m[2] ?? null)] = true;
+            $annoDicitura = $this->annoDaDicitura($m[2] ?? null);
+
+            // Il numero scritto nella dicitura non e' sempre quello
+            // dell'acconto. Sulla fattura 86 di HOTEL CAPRI c'e' scritto
+            // "A DETRARRE FATTURA DI ACCONTO NR. 41/26", ma 41/26 e' il
+            // numero della BOLLA che accompagna quella fattura: l'acconto
+            // vero e' il 507 del 28/11/2025, e l'errore sta sul gestionale,
+            // dove non si tocca. Quando il numero non corrisponde a nessun
+            // acconto del cliente, la detrazione resta valida — qualcosa e'
+            // stato detratto — ma va attribuita, e la si attribuisce solo
+            // se non c'e' scelta: vedi sotto (Laura, 10/12/2026).
+            if (! isset($acconti[$cliente.'|'.$numeroAcconto.'|'.$annoDicitura])
+                && ! isset($acconti[$cliente.'|'.$numeroAcconto.'|'.$anno])) {
+                $orfane[$cliente][] = $this->data($r['data'] ?? null) ?? '';
+
+                continue;
+            }
+
+            $saldati[$cliente.'|'.$numeroAcconto.'|'.$annoDicitura] = true;
         }
 
         foreach ($righe as &$riga) {
@@ -247,10 +281,11 @@ class ImportEurekaFatture extends Command
             $numero = $this->numeroDocumento($riga['numero_doc'] ?? '');
             $anno = $this->anno($riga['data_doc'] ?? null);
 
-            $saldato = isset($saldati["{$cliente}|{$numero}|{$anno}"])
-                || isset($saldati["{$cliente}|{$numero}|"]);
-
             $chiave = $this->chiaveDocumento($cliente, $riga['numero_doc'] ?? '', $anno);
+
+            $saldato = isset($saldati["{$cliente}|{$numero}|{$anno}"])
+                || isset($saldati["{$cliente}|{$numero}|"])
+                || $this->orfanaAttribuibile($chiave, $orfane[$cliente] ?? [], $dateAcconti[$cliente] ?? [], $saldati, $cliente);
 
             $riga['e_acconto'] = isset($acconti[$chiave]) && ! $saldato;
             $riga['detrae_acconto_numero'] = $detrazioni[$chiave] ?? null;
@@ -303,14 +338,76 @@ class ImportEurekaFatture extends Command
     }
 
     /**
-     * Il verbo "detrarre" com'e' scritto davvero: DETRARRE e DETARRRE
-     * convivono negli stessi archivi. Chi lo scrive sbaglia le doppie, non
-     * l'inizio della parola.
+     * Il verbo "detrarre" com'e' scritto davvero.
+     *
+     * Tre forme negli stessi archivi: l'infinito "A DETRARRE", il refuso
+     * "A DETARRRE" (chi sbaglia, sbaglia le doppie, non l'inizio della
+     * parola) e il participio "DETRATTA FATTURA DI ACCONTO NR. X" — che
+     * dice la stessa identica cosa al passato. Finche' mancava il
+     * participio, la fattura 558 di COMELICO 5 saldava l'acconto 488 da
+     * 5.397,13 e il riquadro continuava a dichiararlo mai saldato
+     * (Laura, 10/12/2026).
      */
-    private const VERBO_DETRARRE = '/DET[AR]+RE/u';
+    private const VERBO = 'DET(?:[AR]+RE|RATT[AEIO])';
+
+    private const VERBO_DETRARRE = '/'.self::VERBO.'/u';
 
     /** Il verbo, poi il primo numero utile, poi l'anno se c'e'. */
-    private const ACCONTO_DETRATTO = '/DET[AR]+RE\D{0,40}?(\d+)\s*(?:\/\s*(\d{2,4}))?/u';
+    private const ACCONTO_DETRATTO = '/'.self::VERBO.'\D{0,40}?(\d+)\s*(?:\/\s*(\d{2,4}))?/u';
+
+    /**
+     * Una detrazione che nomina un acconto inesistente, attribuita.
+     *
+     * Si attribuisce solo quando non c'e' scelta: un acconto solo, di quel
+     * cliente, ancora scoperto e gia' emesso il giorno della detrazione.
+     * Con due candidati non si indovina — l'acconto resta scoperto e si
+     * guarda a mano, che e' esattamente cio' per cui la lista esiste.
+     *
+     * @param  array<int, string>  $orfane  le date delle detrazioni senza riscontro
+     * @param  array<string, string>  $dateAcconti  chiave documento => data di emissione
+     * @param  array<string, bool>  $saldati
+     */
+    private function orfanaAttribuibile(string $chiave, array $orfane, array $dateAcconti, array $saldati, string $cliente): bool
+    {
+        $mia = $dateAcconti[$chiave] ?? '';
+
+        if ($orfane === [] || $mia === '') {
+            return false;
+        }
+
+        foreach ($orfane as $quando) {
+            if ($quando === '' || $quando < $mia) {
+                continue;
+            }
+
+            $candidati = array_filter(
+                $dateAcconti,
+                fn (string $data, string $k): bool => $data !== ''
+                    && $data <= $quando
+                    && ! $this->giaSaldato($k, $saldati, $cliente),
+                ARRAY_FILTER_USE_BOTH,
+            );
+
+            if (count($candidati) === 1 && array_key_first($candidati) === $chiave) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Lo stesso riscontro che fa marcaAcconti: con l'anno della dicitura
+     * quando c'e', altrimenti "qualunque anno".
+     *
+     * @param  array<string, bool>  $saldati
+     */
+    private function giaSaldato(string $chiave, array $saldati, string $cliente): bool
+    {
+        $numero = explode('|', $chiave)[1] ?? '';
+
+        return isset($saldati[$chiave]) || isset($saldati[$cliente.'|'.$numero.'|']);
+    }
 
     /**
      * Una detrazione senza numero vale solo per gli acconti EMESSI PRIMA:
