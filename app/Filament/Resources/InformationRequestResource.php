@@ -418,6 +418,20 @@ class InformationRequestResource extends Resource
                 // la guarda nessuno.
                 Tables\Columns\TextColumn::make('created_at')->label('Ricevuta il')->date('d/m/Y')->sortable()
                     ->toggleable(),
+                // Quale annuncio ha portato il contatto. Fino al 15/12/2026
+                // il dato c'era ma stava dentro l'URL di provenienza, e
+                // nessuno poteva contarlo: sette lead da Google Ads erano
+                // indistinguibili da chi arriva digitando il sito. Nascosta
+                // di default perche' serve a chi guarda le campagne, non a
+                // chi lavora la richiesta.
+                Tables\Columns\TextColumn::make('utm_source')
+                    ->label('Campagna')
+                    ->placeholder('diretto')
+                    ->badge()
+                    ->color(fn (?string $state) => $state === null ? 'gray' : 'info')
+                    ->formatStateUsing(fn (InformationRequest $record) => $record->campagna()->etichetta())
+                    ->description(fn (InformationRequest $record) => $record->utm_term ?: null)
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->headerActions([
                 // Lista da stampare e portarsi in giro: gli appuntamenti presi
@@ -447,6 +461,20 @@ class InformationRequestResource extends Resource
                     ->action(fn (array $data, $livewire) => static::stampaAppuntamenti($data, $livewire)),
             ])
             ->filters([
+                // Serve a rispondere a una domanda sola, ma che vale soldi:
+                // quante delle richieste che paghiamo diventano preventivi.
+                // Incrociato col filtro Stato da' il tasso di conversione
+                // delle campagne senza tirare fuori un foglio di calcolo.
+                Tables\Filters\TernaryFilter::make('da_campagna')
+                    ->label('Arrivata da una campagna')
+                    ->placeholder('Tutte')
+                    ->trueLabel('Solo da campagna')
+                    ->falseLabel('Solo dirette')
+                    ->queries(
+                        true: fn ($query) => $query->where(fn ($q) => $q->whereNotNull('utm_source')->orWhereNotNull('click_id')),
+                        false: fn ($query) => $query->whereNull('utm_source')->whereNull('click_id'),
+                        blank: fn ($query) => $query,
+                    ),
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Stato')
                     ->options(static::statusLabels())

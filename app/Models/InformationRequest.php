@@ -112,12 +112,37 @@ class InformationRequest extends Model
         'raw_payload',
         'foto_biglietto',
         'external_id',
+        'utm_source',
+        'utm_medium',
+        'utm_campaign',
+        'utm_content',
+        'utm_term',
+        'click_id',
     ];
 
     protected $casts = [
         'appointment_at' => 'datetime',
         'raw_payload' => 'array',
     ];
+
+    /**
+     * Da dove arriva la richiesta, letta dalle colonne gia' pronte.
+     *
+     * Non rilegge l'origin_url: quello lo fa una volta sola l'intake (o la
+     * migrazione del 15/12/2026 per le richieste vecchie). Qui serve solo a
+     * dare un'etichetta leggibile a chi guarda l'elenco.
+     */
+    public function campagna(): \App\Support\Lead\Campagna
+    {
+        return new \App\Support\Lead\Campagna(
+            sorgente: $this->utm_source,
+            mezzo: $this->utm_medium,
+            campagna: $this->utm_campaign,
+            contenuto: $this->utm_content,
+            chiave: $this->utm_term,
+            clickId: $this->click_id,
+        );
+    }
 
     protected static function booted(): void
     {

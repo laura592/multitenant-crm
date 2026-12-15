@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Customer;
 use App\Models\InformationRequest;
 use App\Models\Tenant;
+use App\Support\Lead\Campagna;
 use App\Support\LeadSpam;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,21 @@ class LeadIntakeController extends Controller
             // riprovare quanto vuole, la richiesta resta una.
             'external_id' => ['required', 'string', 'max:255'],
             'origin_url' => ['nullable', 'string', 'max:2048'],
+
+            // Da dove arriva il lead. Il sito puo' mandarli espliciti: sono
+            // piu' affidabili dell'origin_url, che e' solo l'ultima pagina
+            // vista e perde la campagna se uno naviga prima di compilare.
+            // Se non arrivano, Campagna li ricava dall'URL.
+            'utm_source' => ['nullable', 'string', 'max:255'],
+            'utm_medium' => ['nullable', 'string', 'max:255'],
+            'utm_campaign' => ['nullable', 'string', 'max:255'],
+            'utm_content' => ['nullable', 'string', 'max:255'],
+            'utm_term' => ['nullable', 'string', 'max:255'],
+            'gclid' => ['nullable', 'string', 'max:255'],
+            'gbraid' => ['nullable', 'string', 'max:255'],
+            'wbraid' => ['nullable', 'string', 'max:255'],
+            'fbclid' => ['nullable', 'string', 'max:255'],
+            'msclkid' => ['nullable', 'string', 'max:255'],
 
             'provincia' => ['required', 'string', 'size:2'],
             'interesse' => ['required', Rule::in(['caffe', 'attrezzature', 'assistenza'])],
@@ -73,6 +89,8 @@ class LeadIntakeController extends Controller
 
             $cliente = $this->risolviCliente($dati, $tenant);
 
+            $campagna = Campagna::daPayload($dati, $dati['origin_url'] ?? null);
+
             return InformationRequest::create([
                 'tenant_id' => $tenant->id,
                 'customer_id' => $cliente->id,
@@ -82,6 +100,7 @@ class LeadIntakeController extends Controller
                 'external_id' => $dati['external_id'],
                 'raw_payload' => $dati,
                 'request_details' => $this->componiDettagli($dati),
+                ...$campagna->colonne(),
             ]);
         });
 
