@@ -58,6 +58,49 @@ class OffertaCaffe extends Model
             $offerta->date ??= now();
             $offerta->user_id ??= auth()->id();
         });
+
+        static::saving(function (self $offerta) {
+            if ($offerta->status === 'bozza') {
+                $offerta->righe = static::prezziDaListino($offerta->righe);
+            }
+        });
+    }
+
+    /**
+     * Rimette su ogni riga il prezzo che il caffe' ha a listino.
+     *
+     * Il prezzo di un'offerta non si contratta riga per riga (16/12/2026):
+     * quello che vale e' il listino. Nel form il campo e' disabilitato, ma un
+     * campo disabilitato si riattiva dal browser, percio' la parola definitiva
+     * la dice qui, dove nessuno arriva.
+     *
+     * Vale finche' l'offerta e' in bozza. Una volta inviata le righe non si
+     * toccano piu': quello e' il prezzo promesso al cliente, e un listino
+     * nuovo non deve riscrivere una promessa gia' fatta.
+     *
+     * Le righe senza prodotto_caffe_id (scritte a mano prima che il listino
+     * esistesse) restano come sono: non c'e' un listino a cui riportarle.
+     *
+     * @param  array<int, array<string, mixed>>|null  $righe
+     * @return array<int, array<string, mixed>>
+     */
+    public static function prezziDaListino(?array $righe): array
+    {
+        $righe = $righe ?? [];
+
+        $prezzi = ProdottoCaffe::query()
+            ->whereIn('id', collect($righe)->pluck('prodotto_caffe_id')->filter()->all())
+            ->pluck('prezzo', 'id');
+
+        return collect($righe)->map(function (array $riga) use ($prezzi) {
+            $id = $riga['prodotto_caffe_id'] ?? null;
+
+            if ($id !== null && $prezzi->has($id)) {
+                $riga['prezzo'] = (float) $prezzi[$id];
+            }
+
+            return $riga;
+        })->all();
     }
 
     /** Stessa numerazione per tenant e per anno dei preventivi. */

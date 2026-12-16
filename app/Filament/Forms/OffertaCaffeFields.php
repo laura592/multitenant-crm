@@ -15,9 +15,14 @@ use Filament\Forms\Set;
  * lo si prepari.
  *
  * I caffe' si scelgono uno per uno dal listino: si parte vuoti, non da tutto
- * il listino da sfoltire (21/09/2026). Prezzo e formato arrivano dal listino
- * e si ritoccano per il cliente; sull'offerta resta una copia, cosi' un
- * cambio di listino non tocca cio' che e' gia' stato promesso.
+ * il listino da sfoltire (21/09/2026). Prezzo e formato arrivano dal listino;
+ * sull'offerta resta una copia, cosi' un cambio di listino non tocca cio' che
+ * e' gia' stato promesso.
+ *
+ * Il prezzo NON si ritocca preparando l'offerta (16/12/2026): si vede, non si
+ * scrive. Il campo disabilitato e' solo meta' del lavoro — chi sa usare gli
+ * strumenti del browser lo riattiva — percio' a salvare e'
+ * OffertaCaffe::prezziDaListino() a rimetterlo com'e' a listino.
  */
 final class OffertaCaffeFields
 {
@@ -50,8 +55,10 @@ final class OffertaCaffeFields
                         ->columnSpan(1),
                     MoneyInput::make('prezzo')
                         ->label('Prezzo')
-                        ->helperText('Solo per questa offerta: il listino non cambia.')
+                        ->helperText('Lo decide il listino: qui non si cambia.')
                         ->required()
+                        ->disabled()
+                        ->dehydrated()
                         ->columnSpan(['default' => 1, 'lg' => 2]),
                 ])
                 ->columns(6)
