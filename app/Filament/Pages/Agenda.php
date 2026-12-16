@@ -6,16 +6,24 @@ use App\Filament\Resources\DeadlineResource;
 use App\Filament\Resources\InformationRequestResource;
 use App\Filament\Resources\InterventoProgrammatoResource;
 use App\Filament\Resources\MaintenanceScheduleResource;
+use App\Models\Customer;
 use App\Models\Deadline;
+use App\Models\InformationRequest;
 use App\Models\InformationRequestAppointment;
 use App\Models\InterventoProgrammato;
 use App\Models\MaintenanceSchedule;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\Calendario\VociCalendario;
 use App\Support\DisplayName;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -108,6 +116,71 @@ class Agenda extends Page
         $this->anno = $oggi->year;
     }
 
+    /**
+     * Il link per vedere questa stessa agenda dentro Outlook.
+     *
+     * Sta qui e non in una pagina di impostazioni perche' e' qui che uno si
+     * accorge di volerla anche altrove. Il link e' personale e si comporta
+     * come una password: chi ce l'ha vede l'agenda senza fare login, ed e'
+     * per questo che si puo' rigenerare.
+     *
+     * @return array<int, Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('calendarioOutlook')
+                ->label('Vedilo in Outlook')
+                ->icon('heroicon-o-calendar-days')
+                ->color('gray')
+                ->modalHeading('Il calendario dentro Outlook')
+                ->modalSubmitAction(false)
+                ->modalCancelActionLabel('Chiudi')
+                ->modalContent(fn () => view('filament.pages.agenda-outlook', [
+                    'link' => $this->utente()->linkCalendario($this->azienda()),
+                ]))
+                ->extraModalFooterActions([
+                    Action::make('rigenera')
+                        ->label('Rigenera il link')
+                        ->color('danger')
+                        ->requiresConfirmation()
+                        ->modalHeading('Rigenerare il link?')
+                        ->modalDescription('Il link vecchio smette di funzionare subito. Chi se l\'era messo in Outlook, compresi i tuoi altri dispositivi, dovra\' rimetterlo.')
+                        ->action(function () {
+                            $this->utente()->rigeneraLinkCalendario($this->azienda());
+
+                            Notification::make()
+                                ->title('Link rigenerato.')
+                                ->body('Riapri "Vedilo in Outlook" per copiare quello nuovo.')
+                                ->success()
+                                ->send();
+                        }),
+                ]),
+        ];
+    }
+
+    /**
+     * Chi sta guardando e quale azienda. Filament li tiene entrambi come
+     * tipi generici (un Model qualsiasi, un Authenticatable qualsiasi):
+     * qui dentro la pagina sono sempre quei due, e dirlo una volta evita
+     * di ripeterlo a ogni chiamata.
+     */
+    private function utente(): User
+    {
+        /** @var User $utente */
+        $utente = Auth::user();
+
+        return $utente;
+    }
+
+    private function azienda(): Tenant
+    {
+        /** @var Tenant $azienda */
+        $azienda = Filament::getTenant();
+
+        return $azienda;
+    }
+
     public function primoDelMese(): Carbon
     {
         return Carbon::create($this->anno ?: Carbon::today()->year, $this->mese ?: Carbon::today()->month, 1)
@@ -190,17 +263,11 @@ class Agenda extends Page
 
         $voci = collect();
 
-        foreach (InformationRequestAppointment::query()
-            ->whereBetween('scheduled_at', [$da->copy()->startOfDay(), $a->copy()->endOfDay()])
-            ->with('informationRequest.customer')
-            ->get() as $app) {
+        foreach (VociCalendario::appuntamenti($da, $a) as $app) {
             $voci->push($this->daAppuntamento($app));
         }
 
-        foreach (InterventoProgrammato::query()
-            ->whereBetween('data', [$da->toDateString(), $a->toDateString()])
-            ->with('customer')
-            ->get() as $int) {
+        foreach (VociCalendario::interventi($da, $a) as $int) {
             $voci->push($this->daIntervento($int));
         }
 
@@ -211,23 +278,14 @@ class Agenda extends Page
         // loro storia, ma non scadono — e un calendario che mostra la
         // chiusura di aprile in novembre fa perdere fiducia in tutto il
         // resto della pagina (stessa ragione di UpcomingMaintenanceWidget).
-        foreach (MaintenanceSchedule::query()
-            ->inCorso()
-            ->whereNotNull('next_due_date')
-            ->whereBetween('next_due_date', [$da->toDateString(), $a->toDateString()])
-            ->with('customer')
-            ->get() as $piano) {
+        foreach (VociCalendario::piani($da, $a) as $piano) {
             $voci->push($this->daPiano($piano));
         }
 
         // Le scadenze: solo quelle ancora attive. Una rinnovata o pagata e'
         // una pratica chiusa, e ripresentarla nel mese in cui cadeva
         // vorrebbe dire rimettere in agenda lavoro gia' fatto.
-        foreach (Deadline::query()
-            ->where('status', Deadline::STATUS_ATTIVA)
-            ->whereBetween('due_date', [$da->toDateString(), $a->toDateString()])
-            ->with('deadlinable')
-            ->get() as $scadenza) {
+        foreach (VociCalendario::scadenze($da, $a) as $scadenza) {
             $voci->push($this->daScadenza($scadenza));
         }
 
@@ -259,7 +317,7 @@ class Agenda extends Page
         // gestita -- che e' esattamente cosa vuol dire rifissare
         // (Laura, 04/11/2026).
         $ultimi = InformationRequestAppointment::query()
-            ->whereHas('informationRequest', fn ($q) => $q->whereIn('status', ['nuova', 'in_lavorazione']))
+            ->whereHas('informationRequest', fn ($q) => $q->whereIn('status', InformationRequest::DA_GESTIRE))
             ->with('informationRequest.customer')
             ->orderBy('scheduled_at')
             ->get()
@@ -278,9 +336,9 @@ class Agenda extends Page
     {
         // Le relazioni non dichiarano il tipo: senza queste due righe
         // l'analisi statica vede due Model generici e non trova i campi.
-        /** @var \App\Models\InformationRequest|null $richiesta */
+        /** @var InformationRequest|null $richiesta */
         $richiesta = $a->informationRequest;
-        /** @var \App\Models\Customer|null $cliente */
+        /** @var Customer|null $cliente */
         $cliente = $richiesta?->customer;
 
         $chi = DisplayName::titleCase($cliente?->company_name)
@@ -310,7 +368,7 @@ class Agenda extends Page
                 ? InformationRequestResource::getUrl('edit', ['record' => $richiesta->getKey()], tenant: Filament::getTenant())
                 : null,
             'scaduto' => $a->scheduled_at->isPast()
-                && in_array($richiesta?->status, ['nuova', 'in_lavorazione'], true),
+                && in_array($richiesta?->status, InformationRequest::DA_GESTIRE, true),
         ];
     }
 
@@ -342,7 +400,7 @@ class Agenda extends Page
      */
     protected function daPiano(MaintenanceSchedule $s): array
     {
-        /** @var \App\Models\Customer|null $cliente */
+        /** @var Customer|null $cliente */
         $cliente = $s->customer;
 
         $chi = DisplayName::titleCase($cliente?->company_name)

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Jeffgreco13\FilamentBreezy\Traits\TwoFactorAuthenticatable;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
@@ -64,6 +65,9 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     protected $hidden = [
         'password',
         'remember_token',
+        // Il gettone del calendario vale come una password: chi ce l'ha
+        // legge l'agenda senza fare login (vedi linkCalendario()).
+        'calendar_token',
     ];
 
     /**
@@ -119,6 +123,40 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * L'indirizzo con cui sottoscrivere il calendario del CRM in Outlook.
+     *
+     * Il gettone nasce alla prima richiesta e non prima: uno che nessuno ha
+     * chiesto sarebbe solo un'altra cosa che puo' uscire di casa. Da li' in
+     * poi resta lo stesso, perche' cambiarlo spegne il calendario a chi se
+     * l'e' gia' messo in Outlook.
+     *
+     * 64 caratteri casuali: e' una password travestita da URL, e va
+     * trattata come tale (vedi CalendarioIcsController).
+     */
+    public function linkCalendario(Tenant $tenant): string
+    {
+        if (blank($this->calendar_token)) {
+            $this->forceFill(['calendar_token' => Str::random(64)])->save();
+        }
+
+        return route('calendario.ics', [
+            'tenant' => $tenant->slug,
+            'token' => $this->calendar_token,
+        ]);
+    }
+
+    /**
+     * Spegne il link vecchio e ne fa uno nuovo. Serve quando il link e'
+     * finito dove non doveva: chi ce l'ha vede l'agenda senza password.
+     */
+    public function rigeneraLinkCalendario(Tenant $tenant): string
+    {
+        $this->forceFill(['calendar_token' => Str::random(64)])->save();
+
+        return $this->linkCalendario($tenant);
     }
 
     public function canAccessPanel(Panel $panel): bool
