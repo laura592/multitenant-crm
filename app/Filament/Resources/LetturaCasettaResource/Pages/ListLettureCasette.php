@@ -23,6 +23,7 @@ class ListLettureCasette extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            ...LetturaCasettaResource::azioniRendiconto(),
             Actions\CreateAction::make()->label('Nuova lettura'),
         ];
     }

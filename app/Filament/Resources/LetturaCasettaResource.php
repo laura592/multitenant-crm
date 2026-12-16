@@ -13,6 +13,7 @@ use App\Support\Dipendenti;
 use App\Support\DisplayName;
 use App\Support\OutsideLivewireRender;
 use Closure;
+use Filament\Actions\Action as PageAction;
 use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -220,25 +221,27 @@ class LetturaCasettaResource extends Resource
                 Tables\Columns\TextColumn::make('machineUnit.serial_number')
                     ->label('Casetta')
                     ->description(fn (LetturaCasetta $r) => $r->customer?->company_name)
-                    ->wrap()
                     ->searchable(),
                 Tables\Columns\TextColumn::make('contatore_acqua')
                     ->label('Contatore')
                     ->numeric(decimalPlaces: 2, decimalSeparator: ',', thousandsSeparator: '.')
                     ->suffix(fn (LetturaCasetta $r) => ' '.$r->unitaBreve())
                     ->description(fn (LetturaCasetta $r) => static::descrizionePeriodo($r->erogato(), $r->unitaBreve()))
+                    ->tooltip('Sotto: quanto e\' cambiato dalla lettura precedente')
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('incasso_totale')
                     ->label('Incasso')
                     ->money('EUR')
                     ->description(fn (LetturaCasetta $r) => static::descrizionePeriodo($r->incassoPeriodo(), '€'))
+                    ->tooltip('Sotto: quanto e\' cambiato dalla lettura precedente')
                     ->placeholder('—'),
                 Tables\Columns\TextColumn::make('valore_vendite')
                     ->label('Val Vendite')
                     ->money('EUR')
                     ->description(fn (LetturaCasetta $r) => static::descrizionePeriodo($r->vendutoPeriodo(), '€'))
+                    ->tooltip('Sotto: quanto e\' cambiato dalla lettura precedente')
                     ->placeholder('—')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 // I due contatori dicono la stessa cosa da due parti: se non
                 // coincidono c'e' qualcosa da spiegare prima di mandare il
                 // rendiconto.
@@ -268,7 +271,7 @@ class LetturaCasettaResource extends Resource
                     ->badge()
                     ->color(fn (LetturaCasetta $r) => static::coloreFiltro($r))
                     ->placeholder('—')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('foto')
                     ->label('Foto')
                     ->state(fn (LetturaCasetta $r) => $r->quanteFoto() ?: null)
@@ -279,7 +282,7 @@ class LetturaCasettaResource extends Resource
                     ->label('Tecnico')
                     ->formatStateUsing(fn (?string $state) => DisplayName::titleCase($state))
                     ->placeholder('—')
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('machine_unit_id')
@@ -329,51 +332,6 @@ class LetturaCasettaResource extends Resource
                     ->label('Con cambio filtro')
                     ->query(fn (Builder $query) => $query->where('sostituzione_filtro', true)),
             ])
-            ->headerActions([
-                // Il rendiconto che va al Comune, su carta: una pagina per
-                // casetta, carta intestata, pronto da allegare o da mettere
-                // in un fascicolo. E' il formato giusto perche' il Comune
-                // non ci fa i conti sopra, lo archivia (Laura, 30/11/2026).
-                Tables\Actions\Action::make('rendiconto_pdf')
-                    ->label('Rendiconto PDF')
-                    ->icon('heroicon-o-document-arrow-down')
-                    ->action(function ($livewire) {
-                        $letture = $livewire->getFilteredSortedTableQuery()
-                            ->with(['machineUnit', 'customer', 'rilevataDa'])
-                            ->get();
-
-                        // OutsideLivewireRender: senza, il PDF si porta
-                        // dentro i commenti <!--[if BLOCK]--> che Livewire
-                        // infila attorno a ogni @if, e si vedono stampati.
-                        $pdf = OutsideLivewireRender::run(
-                            function () use ($letture) {
-                                $tenant = Filament::getTenant();
-
-                                return RendicontoCasettePdf::per($letture, $tenant instanceof Tenant ? $tenant : null);
-                            },
-                        );
-
-                        return response()->streamDownload(
-                            fn () => print $pdf->output(),
-                            'rendiconto-casette-'.now()->format('Y-m-d').'.pdf',
-                        );
-                    }),
-
-                // Resta per chi i conti se li vuole rifare: il PDF si legge,
-                // il foglio si ricalcola.
-                Tables\Actions\Action::make('esporta')
-                    ->label('Rendiconto Excel')
-                    ->icon('heroicon-o-table-cells')
-                    ->color('gray')
-                    ->action(fn ($livewire) => Excel::download(
-                        new LettureCasetteExport(
-                            $livewire->getFilteredSortedTableQuery()
-                                ->with(['machineUnit', 'customer', 'rilevataDa'])
-                                ->get()
-                        ),
-                        'rendiconto-casette-'.now()->format('Y-m-d').'.xlsx',
-                    )),
-            ])
             ->actions([
                 // Fuori dal menu a tre puntini, come bottone sulla riga: le
                 // letture arrivano a gruppi e aprirne una per volta solo per
@@ -392,6 +350,71 @@ class LetturaCasettaResource extends Resource
                     Tables\Actions\DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    /**
+     * I due rendiconti, da mettere nell'intestazione della PAGINA e non
+     * sopra la tabella.
+     *
+     * Stavano fra il titolo e la riga di ricerca, in una fascia tutta loro:
+     * due bordi orizzontali in piu' che tagliavano la pagina senza separare
+     * niente (Laura, 16/12/2026). Accanto a "Nuova lettura" dicono la
+     * stessa cosa e la pagina respira.
+     *
+     * Lavorano sempre sulle righe filtrate e ordinate come si vedono a
+     * schermo: se uno filtra la casetta di Casale e scarica, nel rendiconto
+     * c'e' Casale.
+     *
+     * @return array<int, PageAction>
+     */
+    public static function azioniRendiconto(): array
+    {
+        return [
+            // Il rendiconto che va al Comune, su carta: una pagina per
+            // casetta, carta intestata, pronto da allegare o da mettere
+            // in un fascicolo. E' il formato giusto perche' il Comune
+            // non ci fa i conti sopra, lo archivia (Laura, 30/11/2026).
+            PageAction::make('rendiconto_pdf')
+                ->label('Rendiconto PDF')
+                ->icon('heroicon-o-document-arrow-down')
+                ->color('gray')
+                ->action(function ($livewire) {
+                    $letture = $livewire->getFilteredSortedTableQuery()
+                        ->with(['machineUnit', 'customer', 'rilevataDa'])
+                        ->get();
+
+                    // OutsideLivewireRender: senza, il PDF si porta
+                    // dentro i commenti <!--[if BLOCK]--> che Livewire
+                    // infila attorno a ogni @if, e si vedono stampati.
+                    $pdf = OutsideLivewireRender::run(
+                        function () use ($letture) {
+                            $tenant = Filament::getTenant();
+
+                            return RendicontoCasettePdf::per($letture, $tenant instanceof Tenant ? $tenant : null);
+                        },
+                    );
+
+                    return response()->streamDownload(
+                        fn () => print $pdf->output(),
+                        'rendiconto-casette-'.now()->format('Y-m-d').'.pdf',
+                    );
+                }),
+
+            // Resta per chi i conti se li vuole rifare: il PDF si legge,
+            // il foglio si ricalcola.
+            PageAction::make('esporta')
+                ->label('Rendiconto Excel')
+                ->icon('heroicon-o-table-cells')
+                ->color('gray')
+                ->action(fn ($livewire) => Excel::download(
+                    new LettureCasetteExport(
+                        $livewire->getFilteredSortedTableQuery()
+                            ->with(['machineUnit', 'customer', 'rilevataDa'])
+                            ->get()
+                    ),
+                    'rendiconto-casette-'.now()->format('Y-m-d').'.xlsx',
+                )),
+        ];
     }
 
     public static function getEloquentQuery(): Builder
@@ -507,13 +530,20 @@ class LetturaCasettaResource extends Resource
         return $unita === LetturaCasetta::UNITA_LITRI ? 'l' : 'm³';
     }
 
+    /**
+     * La differenza con la lettura precedente, sotto il numero.
+     *
+     * Diceva "+96,50 m3 nel periodo", tre volte per riga: dieci righe e la
+     * stessa frase scritta trenta volte (Laura, 16/12/2026). Il numero da
+     * solo si legge in un colpo, e cos'e' lo dice il tooltip della colonna.
+     */
     protected static function descrizionePeriodo(?float $valore, string $unita): ?string
     {
         if ($valore === null) {
             return null;
         }
 
-        return ($valore >= 0 ? '+' : '').number_format($valore, 2, ',', '.').' '.$unita.' nel periodo';
+        return ($valore >= 0 ? '+' : '').number_format($valore, 2, ',', '.').' '.$unita;
     }
 
     /** @return array<int, string> */
