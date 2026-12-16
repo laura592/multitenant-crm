@@ -3,6 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Exports\LettureCasetteExport;
+use App\Filament\Actions\InviaRendicontoCasetta;
 use App\Filament\Resources\LetturaCasettaResource\Pages;
 use App\Models\LetturaCasetta;
 use App\Models\MachineUnit;
@@ -374,6 +375,13 @@ class LetturaCasettaResource extends Resource
                     )),
             ])
             ->actions([
+                // Fuori dal menu a tre puntini, come bottone sulla riga: le
+                // letture arrivano a gruppi e aprirne una per volta solo per
+                // premere Invia era il passaggio che faceva saltare il
+                // rendiconto (quello del 02/12/2026 e' rimasto fermo due
+                // settimane). Grigio quando e' gia' partito, cosi' si vede
+                // a colpo d'occhio quali restano.
+                InviaRendicontoCasetta::perTabella(),
                 Tables\Actions\ActionGroup::make([
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make(),
