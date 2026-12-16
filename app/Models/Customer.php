@@ -288,6 +288,17 @@ class Customer extends Model
         return $this->hasMany(Quote::class);
     }
 
+    /**
+     * Le richieste di recensione su Google gia' partite verso questo cliente.
+     *
+     * Serve a non chiederla due volte: la colonna "Recensione" nell'elenco
+     * clienti e il modale di invio leggono da qui.
+     */
+    public function richiesteRecensione(): HasMany
+    {
+        return $this->hasMany(RichiestaRecensioneEmail::class)->latest();
+    }
+
     /** Le proposte di noleggio operativo fatte a questo cliente. */
     public function noleggi(): HasMany
     {

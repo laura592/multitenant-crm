@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\ChiediRecensione;
 use App\Filament\Actions\ContattaCliente;
 use App\Filament\Forms\CustomerContactFields;
 use App\Filament\Forms\CustomerFiscalFields;
@@ -23,6 +24,7 @@ use App\Support\Gestionale\EurekaClient;
 use App\Support\Pdf\SchedaAnagraficaData;
 use App\Support\Pdf\SchedaAnagraficaPdf;
 use App\Support\PhoneNumber;
+use Carbon\Carbon;
 use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -65,7 +67,15 @@ class CustomerResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['billingCustomer']);
+        return parent::getEloquentQuery()
+            ->with(['billingCustomer'])
+            // Quando e' partita la richiesta di recensione, presa in una
+            // volta sola per tutta la pagina: la colonna la chiederebbe
+            // riga per riga.
+            ->withMax(
+                ['richiesteRecensione as recensione_chiesta_il' => fn (Builder $query) => $query->where('status', 'sent')],
+                'created_at',
+            );
     }
 
     public static function form(Form $form): Form
@@ -290,6 +300,20 @@ class CustomerResource extends Resource
                         $record->approved_for_gestionale_at !== null => 'Pronto per invio al gestionale (preventivo accettato)',
                         default => 'Non ancora inviato al gestionale',
                     }),
+                // Chiesta / non chiesta, come la colonna "Inviato" delle
+                // casette. Nascosta di default: serve quando si lavora sulle
+                // recensioni, non tutti i giorni.
+                Tables\Columns\IconColumn::make('recensione')
+                    ->label('Recensione')
+                    ->toggleable(isToggledHiddenByDefault: true)
+                    ->state(fn (Customer $record) => $record->getAttribute('recensione_chiesta_il') !== null)
+                    ->trueIcon('heroicon-s-star')
+                    ->falseIcon('heroicon-o-star')
+                    ->trueColor('warning')
+                    ->falseColor('gray')
+                    ->tooltip(fn (Customer $record) => ($quando = $record->getAttribute('recensione_chiesta_il'))
+                        ? 'Recensione chiesta il '.Carbon::parse($quando)->format('d/m/Y')
+                        : 'Recensione mai chiesta'),
             ])
             ->defaultSort('company_name')
             ->filters([
@@ -348,6 +372,31 @@ class CustomerResource extends Resource
                 Tables\Filters\Filter::make('gestionale_suggested_code')
                     ->label('Collegamento proposto')
                     ->query(fn ($query) => $query->whereNotNull('gestionale_suggested_code')),
+                // I due filtri con cui si lavora sulle recensioni: chi ha
+                // una Franke installata (33 clienti su 35 la macchina ce
+                // l'hanno da prima che il CRM esistesse, quindi partire dai
+                // preventivi non li troverebbe) e a chi non e' ancora stata
+                // chiesta. Usati insieme danno la lista di lavoro.
+                Tables\Filters\Filter::make('ha_franke')
+                    ->label('Ha una macchina Franke')
+                    ->query(fn ($query) => $query->whereHas(
+                        'installedMachineUnits',
+                        fn ($q) => $q->whereNull('fusa_in_id')
+                            ->where('model_name', 'like', '%FRANKE%')
+                            ->where(fn ($m) => $m
+                                ->where('model_name', 'like', '%A300%')
+                                ->orWhere('model_name', 'like', '%A400%')
+                                ->orWhere('model_name', 'like', '%A600%')
+                                ->orWhere('model_name', 'like', '%A800%')
+                                ->orWhere('model_name', 'like', '%A1000%')
+                                ->orWhere('model_name', 'like', '%MYTICO%'))
+                    )),
+                Tables\Filters\Filter::make('recensione_da_chiedere')
+                    ->label('Recensione mai chiesta')
+                    ->query(fn ($query) => $query->whereDoesntHave(
+                        'richiesteRecensione',
+                        fn ($q) => $q->where('status', 'sent')
+                    )),
                 Tables\Filters\TrashedFilter::make(),
             ])
             ->actions([
@@ -355,6 +404,7 @@ class CustomerResource extends Resource
                     ->color('gray'),
                 Tables\Actions\ActionGroup::make([
                     ContattaCliente::perTabella(fn (Customer $record) => $record),
+                    ChiediRecensione::perTabella(),
                     Tables\Actions\Action::make('scheda_anagrafica')
                         ->label('Scheda anagrafica')
                         ->icon('heroicon-o-document-arrow-down')

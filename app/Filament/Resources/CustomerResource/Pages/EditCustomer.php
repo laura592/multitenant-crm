@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\CustomerResource\Pages;
 
+use App\Filament\Actions\ChiediRecensione;
 use App\Filament\Actions\ContattaCliente;
 use App\Filament\Concerns\RedirectsCancelToView;
 use App\Filament\Resources\CustomerResource;
@@ -18,6 +19,7 @@ class EditCustomer extends EditRecord
     {
         return [
             ContattaCliente::perPagina($this->record),
+            ChiediRecensione::perPagina(fn () => $this->record),
             Actions\DeleteAction::make(),
         ];
     }
