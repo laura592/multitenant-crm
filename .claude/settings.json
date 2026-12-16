@@ -372,7 +372,12 @@
       "Bash(grep -n '^GOPPION$\\\\|^MARTELLOZZO$' /private/tmp/claude-501/-Users-laura-Documents-multitenant-crm/a3e28b35-e04d-4d90-be94-63228770ffd5/scratchpad/lavaggi_storico.txt)",
       "Bash(nc -z localhost 3306)",
       "Bash(grep -i \"full_name\\\\|company_name\\\\|->e\\(\\\\|e\\(\\\\$\")",
-      "Bash(grep -n 'protected static ?string $model\\\\|class AuditLogResource' app/Filament/Resources/AuditLogResource.php)"
+      "Bash(grep -n 'protected static ?string $model\\\\|class AuditLogResource' app/Filament/Resources/AuditLogResource.php)",
+      "Bash(ssh crm *)",
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "ClaudeInChromeDomain(www.albergoalsole.net)",
+      "ClaudeInChromeDomain(localhost:8094)",
+      "ClaudeInChromeDomain(app.alexcaffe.com)"
     ],
     "additionalDirectories": [
       "/private/tmp/claude-501/-Users-laura-Documents-multitenant-crm/42c2ea60-257f-4721-955c-f0223b676257/scratchpad",
