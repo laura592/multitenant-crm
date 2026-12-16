@@ -278,6 +278,21 @@ class LetturaCasettaResource extends Resource
                     ->icon('heroicon-m-camera')
                     ->placeholder('nessuna')
                     ->color(fn (LetturaCasetta $r) => $r->quanteFoto() ? null : 'warning'),
+                // Il segnale che prima dava il colore della freccia, da
+                // quando l'invio e' dentro il menu a tre puntini (Laura,
+                // 16/12/2026): quali rendiconti sono partiti si vede a riga
+                // chiusa, senza aprire niente.
+                Tables\Columns\IconColumn::make('inviato')
+                    ->label('Inviato')
+                    ->state(fn (LetturaCasetta $r) => $r->getAttribute('rendiconto_inviato_il') !== null)
+                    ->boolean()
+                    ->trueIcon('heroicon-m-paper-airplane')
+                    ->falseIcon('heroicon-o-paper-airplane')
+                    ->trueColor('success')
+                    ->falseColor('warning')
+                    ->tooltip(fn (LetturaCasetta $r) => ($quando = $r->getAttribute('rendiconto_inviato_il'))
+                        ? 'Mandato il '.Carbon::parse($quando)->format('d/m/Y')
+                        : 'Non ancora mandato'),
                 Tables\Columns\TextColumn::make('rilevataDa.name')
                     ->label('Tecnico')
                     ->formatStateUsing(fn (?string $state) => DisplayName::titleCase($state))
@@ -328,6 +343,15 @@ class LetturaCasettaResource extends Resource
                         ->whereNull('foto_contatore')
                         ->whereNull('foto_incasso')
                         ->whereNull('foto_vendite')),
+                // La domanda vera quando si apre la pagina a fine mese:
+                // quali rendiconti devo ancora mandare (quello del
+                // 02/12/2026 e' rimasto fermo due settimane).
+                Tables\Filters\Filter::make('da_mandare')
+                    ->label('Rendiconto da mandare')
+                    ->query(fn (Builder $query) => $query->whereDoesntHave(
+                        'emails',
+                        fn (Builder $q) => $q->where('status', 'sent'),
+                    )),
                 Tables\Filters\Filter::make('filtro_cambiato')
                     ->label('Con cambio filtro')
                     ->query(fn (Builder $query) => $query->where('sostituzione_filtro', true)),
@@ -419,7 +443,15 @@ class LetturaCasettaResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['machineUnit', 'customer']);
+        return parent::getEloquentQuery()
+            ->with(['machineUnit', 'customer'])
+            // Quando e' partito il rendiconto, preso in una volta sola per
+            // tutta la pagina: la colonna "Inviato" lo chiederebbe riga per
+            // riga (dieci letture, dieci query in piu').
+            ->withMax(
+                ['emails as rendiconto_inviato_il' => fn (Builder $query) => $query->where('status', 'sent')],
+                'created_at',
+            );
     }
 
     /**
