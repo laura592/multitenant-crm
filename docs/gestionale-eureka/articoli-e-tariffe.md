@@ -155,3 +155,37 @@ Materiali con lo stesso codice. Oggi:
 Per `toGestionalePayload()` non cambia nulla: `sl_articolo.id_eureka` e
 `dettaglio[].id_articolo` sono sempre stati lo stesso identificatore, ora
 vengono solo letti dalla stessa tabella.
+
+## Scrittura sugli articoli: la rotta esiste, ci è negata (16/12/2026)
+
+Provato **sull'ambiente di test** (`https://testalex.api.gestionale-eureka.it`), poche
+chiamate in sequenza per non saturare il pool di connessioni — vedi l'incidente del
+12/10/2026 in `../../docs/gestionale-eureka/README.md` e `DocumentiMacchina`:
+
+| Chiamata | Risposta |
+|---|---|
+| `PUT /articoli/articolo/{codice}` | 404 Not Found |
+| `PUT /articoli/` | 404 Not Found |
+| **`POST /articoli/`** | **403 Forbidden** (DelphiMVCFramework) |
+| `POST /anagrafica/` | 404 Not Found |
+| `PUT /anagrafica/` | 404 Not Found |
+
+La differenza conta: **404 = la rotta non esiste; 403 = esiste ma e' negata**. Quindi nel
+servizio una scrittura sugli articoli c'e' gia', ed e' solo chiusa alle nostre
+credenziali, mentre sulle anagrafiche non c'e' proprio nulla da abilitare.
+
+Nessun dato e' stato modificato: il prezzo dell'articolo di prova (`560.0003.865`) e'
+rimasto 366,00 e `/health/` ha continuato a rispondere 200.
+
+Finche' resta cosi', **i prezzi degli articoli si cambiano solo a mano o con
+l'importazione Excel** (Servizio → Importazione articoli da Excel; tracciato e trappola
+della data in `note-import-futuro.md`). Richiesta di apertura mandata al fornitore:
+`~/Documents/Alex/GDP/mail-a-gdp-16-12-2026.md`.
+
+### Il campo `stato`
+
+Ogni articolo espone `stato`, che su **tutti** quelli controllati vale `"A"` — compresi i
+ricambi Franke usciti dal listino 2027 e i doppioni rimasti a catalogo. Non ne e' mai
+stato disattivato nessuno, quindi il valore per "non attivo" non lo sappiamo, e `STATO`
+non e' fra le colonne del tracciato di importazione: oggi **non c'e' modo di disattivare
+articoli in blocco**. Chiesto anch'esso nella stessa mail.
