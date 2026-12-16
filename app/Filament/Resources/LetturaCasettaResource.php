@@ -333,14 +333,14 @@ class LetturaCasettaResource extends Resource
                     ->query(fn (Builder $query) => $query->where('sostituzione_filtro', true)),
             ])
             ->actions([
-                // Fuori dal menu a tre puntini, come bottone sulla riga: le
-                // letture arrivano a gruppi e aprirne una per volta solo per
-                // premere Invia era il passaggio che faceva saltare il
+                // Tutto nel menu a tre puntini: l'invio sta qui dentro e non
+                // come bottone a parte (Laura, 16/12/2026), ma resta a
+                // portata dall'elenco -- aprire una lettura per volta solo
+                // per premere Invia era il passaggio che faceva saltare il
                 // rendiconto (quello del 02/12/2026 e' rimasto fermo due
-                // settimane). Grigio quando e' gia' partito, cosi' si vede
-                // a colpo d'occhio quali restano.
-                InviaRendicontoCasetta::perTabella(),
+                // settimane).
                 Tables\Actions\ActionGroup::make([
+                    InviaRendicontoCasetta::perTabella(),
                     Tables\Actions\EditAction::make(),
                     Tables\Actions\DeleteAction::make(),
                 ]),

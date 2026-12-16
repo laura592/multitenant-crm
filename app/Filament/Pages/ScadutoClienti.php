@@ -540,39 +540,41 @@ class ScadutoClienti extends Page implements HasTable
                     ->size('sm'),
             ])
             ->actions([
-                // Il promemoria con le fatture in allegato. Da qui e dalla
-                // pagina di dettaglio, che e' quella che si tiene aperta al
-                // telefono: due porte sulla stessa cosa, un modulo solo
-                // (SollecitiPagamento::formSchema).
-                Tables\Actions\Action::make('sollecita')
-                    ->label('Sollecita')
-                    // Spento quando non si puo' mandare, con il perche' per
-                    // esteso nel suggerimento e in breve nella colonna qui
-                    // accanto. Mai un errore DOPO che l'utente ha scritto la
-                    // mail: il testo andrebbe perso e la fiducia pure.
-                    ->icon(fn (EurekaPartitaAperta $record): string => self::motivo($record) === null ? 'heroicon-o-envelope' : 'heroicon-m-no-symbol')
-                    ->color(fn (EurekaPartitaAperta $record): string => self::motivo($record) === null ? 'primary' : 'gray')
-                    ->disabled(fn (EurekaPartitaAperta $record): bool => self::motivo($record) !== null)
-                    ->tooltip(fn (EurekaPartitaAperta $record): ?string => self::motivo($record)['perche'] ?? null)
-                    ->modalHeading(fn (EurekaPartitaAperta $record) => 'Sollecito di pagamento · '.DisplayName::titleCase($record->ragione_sociale))
-                    ->modalDescription('Manda al cliente le sue fatture scadute, in allegato. Scrive a chi è intestata la fattura, non a chi paga per lui.')
-                    ->modalSubmitActionLabel('Manda il sollecito')
-                    ->modalWidth('2xl')
-                    ->form(fn (EurekaPartitaAperta $record): array => SollecitiPagamento::formSchema((int) $record->gestionale_code))
-                    ->action(fn (EurekaPartitaAperta $record, array $data) => SollecitiPagamento::invia((int) $record->gestionale_code, $data)),
+                // Tutto in un menu solo (Laura, 16/12/2026): due bottoni
+                // affiancati su ogni riga, uno dei quali spesso spento,
+                // erano rumore in una tabella gia' lunga. La riga intera
+                // resta un link alle fatture (recordUrl), quindi la strada
+                // breve non si perde.
+                Tables\Actions\ActionGroup::make([
+                    // Il promemoria con le fatture in allegato. Da qui e dalla
+                    // pagina di dettaglio, che e' quella che si tiene aperta al
+                    // telefono: due porte sulla stessa cosa, un modulo solo
+                    // (SollecitiPagamento::formSchema).
+                    // Spento quando non si puo' mandare. Il perche' sta nella
+                    // colonna "Sollecito" qui accanto, che si legge a riga
+                    // chiusa: dentro il menu il suggerimento non si apre, e
+                    // scriverlo nella voce la troncava a meta' ripetendo
+                    // quello che la colonna diceva gia'. Mai un errore DOPO
+                    // che l'utente ha scritto la mail: il testo andrebbe
+                    // perso e la fiducia pure.
+                    Tables\Actions\Action::make('sollecita')
+                        ->label('Sollecita')
+                        ->icon(fn (EurekaPartitaAperta $record): string => self::motivo($record) === null ? 'heroicon-o-envelope' : 'heroicon-m-no-symbol')
+                        ->color(fn (EurekaPartitaAperta $record): string => self::motivo($record) === null ? 'primary' : 'gray')
+                        ->disabled(fn (EurekaPartitaAperta $record): bool => self::motivo($record) !== null)
+                        ->tooltip(fn (EurekaPartitaAperta $record): ?string => self::motivo($record)['perche'] ?? null)
+                        ->modalHeading(fn (EurekaPartitaAperta $record) => 'Sollecito di pagamento · '.DisplayName::titleCase($record->ragione_sociale))
+                        ->modalDescription('Manda al cliente le sue fatture scadute, in allegato. Scrive a chi è intestata la fattura, non a chi paga per lui.')
+                        ->modalSubmitActionLabel('Manda il sollecito')
+                        ->modalWidth('2xl')
+                        ->form(fn (EurekaPartitaAperta $record): array => SollecitiPagamento::formSchema((int) $record->gestionale_code))
+                        ->action(fn (EurekaPartitaAperta $record, array $data) => SollecitiPagamento::invia((int) $record->gestionale_code, $data)),
 
-                // Solo la freccia, da quando accanto c'e' il sollecito: con
-                // due pulsanti scritti per esteso la colonna delle azioni
-                // usciva dallo schermo a 1440px e si perdeva per prima
-                // proprio "Sollecita". La riga intera e' gia' un link a
-                // questa stessa pagina (recordUrl), quindi la freccia e' un
-                // invito, non l'unica strada.
-                Tables\Actions\Action::make('dettaglio')
-                    ->label('Vedi fatture')
-                    ->icon('heroicon-m-arrow-right')
-                    ->iconButton()
-                    ->tooltip('Vedi le fatture')
-                    ->url(fn ($record) => DettaglioScaduto::getUrl(['codice' => $record->gestionale_code])),
+                    Tables\Actions\Action::make('dettaglio')
+                        ->label('Vedi le fatture')
+                        ->icon('heroicon-m-arrow-right')
+                        ->url(fn ($record) => DettaglioScaduto::getUrl(['codice' => $record->gestionale_code])),
+                ]),
             ])
             // Il peso resta l'ordine di partenza, ma da qui in poi e' solo un
             // default: cliccando un'intestazione l'utente lo scavalca. Sta

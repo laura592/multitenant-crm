@@ -42,6 +42,11 @@ class InviaRendicontoCasetta
     /**
      * In tabella il record arriva come argomento dell'azione, non da fuori:
      * la closure riceve la riga su cui si e' premuto.
+     *
+     * Sta dentro il menu a tre puntini insieme alle altre azioni di riga
+     * (Laura, 16/12/2026): da fuori era un bottone in piu' su ogni riga in
+     * una pagina gia' piena. Chi deve ancora mandare il rendiconto lo vede
+     * lo stesso, perche' la voce resta grigia finche' e' partito.
      */
     public static function perTabella(): TableAction
     {
@@ -52,9 +57,7 @@ class InviaRendicontoCasetta
             fn (): ?LetturaCasetta => $azione->getRecord() instanceof LetturaCasetta
                 ? $azione->getRecord()
                 : null,
-        )
-            ->iconButton()
-            ->tooltip('Invia il rendiconto');
+        );
     }
 
     /**
