@@ -66,6 +66,49 @@ class TimeEntryResource extends Resource
         return "Le prime {$numero} ore oltre il contratto le paga già la trasferta: lo straordinario parte da lì.";
     }
 
+    /**
+     * Rifiuta un turno piu' lungo di presenze.ore_massime_turno.
+     *
+     * L'errore vero che intercetta non e' il turno lungo: e' il giorno
+     * sbagliato nell'uscita. Il DateTimePicker compila da solo il campo data
+     * e, se si corregge solo l'ora, resta il giorno dopo: la giornata diventa
+     * di 29 ore e nel riepilogo passa per straordinario. E' successo due volte
+     * a dicembre 2026 senza che niente lo segnalasse.
+     */
+    protected static function vietaTurniAssurdi(mixed $entrata, mixed $uscita, \Closure $fail): void
+    {
+        if (blank($entrata) || blank($uscita)) {
+            return;
+        }
+
+        $massimo = (float) config('presenze.ore_massime_turno', 14);
+
+        if ($massimo <= 0) {
+            return;
+        }
+
+        try {
+            $da = Carbon::parse($entrata);
+            $a = Carbon::parse($uscita);
+        } catch (\Throwable) {
+            // Data illeggibile: la segnala gia' la validazione del campo.
+            return;
+        }
+
+        $ore = abs($da->diffInMinutes($a)) / 60;
+
+        if ($ore <= $massimo) {
+            return;
+        }
+
+        $fail(sprintf(
+            'Così il turno dura %s ore, dal %s al %s. Controlla il giorno dell\'uscita: quasi sempre è rimasto quello sbagliato.',
+            rtrim(rtrim(number_format($ore, 1, ',', ''), '0'), ','),
+            $da->format('d/m/Y H:i'),
+            $a->format('d/m/Y H:i'),
+        ));
+    }
+
     public static function form(Form $form): Form
     {
         return $form->schema([
@@ -112,6 +155,9 @@ class TimeEntryResource extends Resource
                         ->label('Uscita')
                         ->default(fn (Forms\Get $get) => static::shiftDefault($get('user_id'), $get('shift_preset'), 'clock_out'))
                         ->after('clock_in')
+                        ->rule(static fn (Forms\Get $get): \Closure => static function (string $attribute, $value, \Closure $fail) use ($get): void {
+                            static::vietaTurniAssurdi($get('clock_in'), $value, $fail);
+                        })
                         ->extraAttributes(['data-tour' => 'time-entries-field-clock-out']),
                     Forms\Components\Select::make('source')
                         ->label('Origine')

@@ -24,4 +24,20 @@ return [
 
     'trasferta_regola_nuova_dal' => env('PRESENZE_TRASFERTA_REGOLA_NUOVA_DAL', '2026-10-01'),
 
+    /*
+    | Durata massima accettata per un singolo turno, in ore.
+    |
+    | Serve a intercettare l'errore di battitura piu' comune sull'inserimento
+    | manuale: il campo data dell'uscita si compila da solo e basta non
+    | accorgersi che e' rimasto il giorno dopo. E' successo due volte a
+    | dicembre 2026 (02/12 e 15/12) e ha gonfiato il riepilogo di 48 ore di
+    | straordinario mai lavorate, senza che niente lo segnalasse.
+    |
+    | Sopra questa soglia il form rifiuta il salvataggio. Non tocca le
+    | timbrature chiuse dal widget, dove l'uscita la mette il sistema: li'
+    | un turno lunghissimo e' una timbratura dimenticata aperta, e bloccarne
+    | la chiusura peggiorerebbe le cose.
+    */
+    'ore_massime_turno' => (float) env('PRESENZE_ORE_MASSIME_TURNO', 14),
+
 ];
