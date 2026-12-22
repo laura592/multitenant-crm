@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\Customer;
 use App\Models\Tenant;
 use App\Support\DisplayName;
+use App\Support\NomeMacchina;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -82,11 +83,22 @@ class RichiestaRecensioneMail extends Mailable
         $tenant = $cliente->tenant;
         $azienda = e($tenant instanceof Tenant ? $tenant->name : (string) config('app.name'));
 
+        // "la vostra Franke A600FM" invece di "la macchina", quando il CRM sa
+        // di quale si tratta: il cliente capisce al volo di cosa si parla, e
+        // si vede che non e' una circolare mandata a tutti. Chi ha tre o piu'
+        // macchine resta sul generico, elencarle in mezzo a una frase non si
+        // legge (Laura, 22/12/2026).
+        $macchina = NomeMacchina::perIlCliente($cliente);
+        $installata = $macchina !== null ? e($macchina) : 'la macchina';
+        $soggetto = $macchina !== null && str_starts_with($macchina, 'le ')
+            ? 'le macchine stiano rispondendo'
+            : 'la macchina stia rispondendo';
+
         return implode('', [
             '<p>'.$saluto.'</p>',
-            '<p>è passato un po\' di tempo da quando abbiamo installato la macchina e ci fa piacere ',
+            '<p>è passato un po\' di tempo da quando abbiamo installato '.$installata.' e ci fa piacere ',
             'risentirvi per sapere come sta andando e se vi state trovando bene!</p>',
-            '<p>Speriamo che la macchina stia rispondendo alle vostre esigenze e che il nostro servizio ',
+            '<p>Speriamo che '.$soggetto.' alle vostre esigenze e che il nostro servizio ',
             'sia stato all\'altezza delle vostre aspettative.</p>',
             '<p>Se siete soddisfatti della vostra esperienza con '.$azienda.', ci farebbe davvero piacere ',
             'se voleste dedicarci qualche minuto per lasciare una recensione.</p>',
