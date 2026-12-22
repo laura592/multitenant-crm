@@ -1188,7 +1188,12 @@ class ServiceReport extends Model
                 'cap' => $recipient->postal_code,
                 'citta' => $recipient->city,
                 'sigla_prov' => $recipient->province,
-                'email' => $recipient->primaryEmail(),
+                // Qui la PEC va bene come ripiego: e' un dato anagrafico che
+                // si copia su Eureka, non un indirizzo a cui scrivere.
+                // primaryEmail() la salta apposta (Customer::primaryEmail()),
+                // e senza questo ?? la destinazione partirebbe senza email
+                // per i clienti che hanno solo quella.
+                'email' => $recipient->primaryEmail() ?? $recipient->pec,
                 'telefono' => $recipient->primaryPhone(),
             ];
         }

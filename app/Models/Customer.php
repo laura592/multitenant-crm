@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Mail\CustomerGestionaleReviewMail;
 use App\Models\Concerns\BelongsToTenant;
 use App\Models\Concerns\LogsAuditTrail;
+use App\Support\IndirizziPec;
 use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -273,9 +274,51 @@ class Customer extends Model
             ->all());
     }
 
+    /**
+     * L'indirizzo a cui scrivere a questo cliente: il primo della lista che
+     * NON sia una posta certificata.
+     *
+     * La PEC si salta di proposito. In anagrafica finisce spesso in cima
+     * alla lista (arriva dal gestionale prima delle altre) e da li' entrava
+     * nel campo "destinatario" di ogni invio: il 22/12/2026 due solleciti
+     * di pagamento per 7.608,55 euro sono partiti verso tofelisrl@pec.it e
+     * ilfilaresrl@pec.it, caselle che quei clienti non leggono. La PEC ha
+     * gia' il suo campo (`pec`) e il suo uso, la fattura elettronica.
+     *
+     * Torna null quando il cliente ha SOLO la PEC (18 clienti su 1.099):
+     * meglio un campo vuoto, che si nota e si compila, di un indirizzo
+     * giusto per la forma e sbagliato per lo scopo. Chi deve mostrarla
+     * comunque legge `pec` o `haSoloPec()`.
+     */
     public function primaryEmail(): ?string
     {
-        return $this->emails[0] ?? null;
+        $suaPec = strtolower(trim((string) $this->pec));
+
+        foreach ($this->emails ?? [] as $email) {
+            // Il campo `pec` di questo cliente batte qualsiasi indizio sul
+            // dominio: e' la PEC dichiarata, anche quando si chiama
+            // pecimprese.it o peclapet.it e IndirizziPec non la riconosce.
+            if ($suaPec !== '' && strtolower(trim($email)) === $suaPec) {
+                continue;
+            }
+
+            if (IndirizziPec::non($email)) {
+                return $email;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Ha indirizzi in anagrafica, ma sono tutti PEC: non c'e' nessuno a cui
+     * scrivere. I form di invio lo usano per spiegare il campo vuoto.
+     */
+    public function haSoloPec(): bool
+    {
+        $emails = $this->emails ?? [];
+
+        return $emails !== [] && $this->primaryEmail() === null;
     }
 
     public function primaryPhone(): ?string

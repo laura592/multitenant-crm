@@ -209,7 +209,14 @@ class SollecitiPagamento
             ];
         }
 
-        if (self::destinatario($codice) === null) {
+        // Chi ha in anagrafica SOLO la PEC resta sollecitabile: il
+        // destinatario e' null perche' la PEC non si propone (vedi
+        // Customer::primaryEmail()), non perche' non si possa scrivere.
+        // Il modulo apre il campo vuoto e spiega perche'; l'indirizzo lo
+        // mette chi manda. Spegnere il pulsante qui direbbe "non ha nessun
+        // indirizzo", che non e' vero, e toglierebbe l'unico modo di
+        // sollecitare 18 clienti.
+        if (self::destinatario($codice) === null && ! self::cliente($codice)->haSoloPec()) {
             return [
                 'breve' => 'Manca l\'indirizzo',
                 'perche' => 'Il cliente non ha nessun indirizzo email in anagrafica. Si può aggiungere dalla sua scheda.',
@@ -264,9 +271,22 @@ class SollecitiPagamento
                 ->helperText(function () use ($codice): ?string {
                     $trovato = self::destinatario($codice);
 
-                    return $trovato && ! self::unIndirizzo($trovato)
-                        ? 'In anagrafica c\'è scritto: '.$trovato
-                        : null;
+                    if ($trovato && ! self::unIndirizzo($trovato)) {
+                        return 'In anagrafica c\'è scritto: '.$trovato;
+                    }
+
+                    // Campo vuoto perche' il cliente ha in anagrafica solo la
+                    // PEC: va detto, altrimenti sembra che non ci sia nessun
+                    // indirizzo e lo si va a cercare altrove.
+                    $cliente = self::cliente($codice);
+
+                    if ($cliente?->haSoloPec()) {
+                        return 'In anagrafica c\'è solo la PEC ('.implode(', ', $cliente->emails ?? []).'): '
+                            .'è la casella della fattura elettronica, un sollecito mandato lì non lo legge nessuno. '
+                            .'Scrivi qui l\'indirizzo vero e aggiungilo anche in anagrafica, così la prossima volta c\'è già.';
+                    }
+
+                    return null;
                 }),
 
             Forms\Components\TextInput::make('cc_email')

@@ -100,9 +100,21 @@ class Solleciti
                 ->helperText(function (mixed $record): ?string {
                     $trovato = static::destinatario($record);
 
-                    return $trovato && ! self::unIndirizzo($trovato)
-                        ? 'In anagrafica c\'è scritto: '.$trovato
-                        : null;
+                    if ($trovato && ! self::unIndirizzo($trovato)) {
+                        return 'In anagrafica c\'è scritto: '.$trovato;
+                    }
+
+                    // Stessa spiegazione dei solleciti di pagamento: senza,
+                    // il campo vuoto sembra un'anagrafica senza indirizzi.
+                    $cliente = static::documento($record)->customer;
+
+                    if ($cliente instanceof Customer && $cliente->haSoloPec()) {
+                        return 'In anagrafica c\'è solo la PEC ('.implode(', ', $cliente->emails ?? []).'): '
+                            .'è la casella della fattura elettronica, un sollecito mandato lì non lo legge nessuno. '
+                            .'Scrivi qui l\'indirizzo vero e aggiungilo anche in anagrafica, così la prossima volta c\'è già.';
+                    }
+
+                    return null;
                 }),
             Forms\Components\TextInput::make('cc_email')
                 ->label('CC (facoltativo)')
