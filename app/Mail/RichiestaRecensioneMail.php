@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Customer;
+use App\Models\Tenant;
 use App\Support\DisplayName;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
@@ -58,10 +59,15 @@ class RichiestaRecensioneMail extends Mailable
     /**
      * Il testo che parte quando non se ne scrive uno a mano.
      *
-     * Chiede prima come va, non la recensione: chi ha un problema risponde
-     * e lo si risolve -- ed e' una recensione negativa evitata. Chi sta
-     * bene trova il link sotto. Non promette niente in cambio, perche'
-     * Google rimuove le recensioni incentivate (Laura, 16/12/2026).
+     * Parole di Laura, 22/12/2026: non si entra chiedendo la recensione, si
+     * entra chiedendo come va. Chi ha un problema risponde e lo si risolve
+     * -- ed e' una recensione negativa evitata. Chi sta bene trova il link
+     * sotto. Non si promette niente in cambio, perche' Google rimuove le
+     * recensioni incentivate.
+     *
+     * La chiusura ("Grazie ancora per aver scelto...") NON sta qui: la
+     * mette il template dopo il pulsante, altrimenti i saluti escono due
+     * volte, prima e dopo le stelle.
      */
     public static function testoStandard(Customer $cliente): string
     {
@@ -70,15 +76,22 @@ class RichiestaRecensioneMail extends Mailable
         // e' il buongiorno. Il tu resta dove c'e' un nome vero.
         $nome = DisplayName::titleCase(trim($cliente->first_name.' '.$cliente->last_name));
         $saluto = filled($nome) ? 'Ciao '.e($nome).',' : 'Buongiorno,';
+        // instanceof e non un ?->: la relazione tenant() arriva dal trait e
+        // non porta il tipo, quindi l'analisi statica non sa che quel Model
+        // ha un nome (stessa ragione di Solleciti::inCopiaSempre()).
+        $tenant = $cliente->tenant;
+        $azienda = e($tenant instanceof Tenant ? $tenant->name : (string) config('app.name'));
 
         return implode('', [
             '<p>'.$saluto.'</p>',
-            '<p>è passato un po\' di tempo da quando abbiamo messo in funzione la macchina da voi. ',
-            'Volevamo solo sapere come sta andando: se c\'è qualcosa che non vi convince, ',
-            'ditecelo pure, ci mettiamo le mani.</p>',
-            '<p>Se invece siete contenti del lavoro, ci farebbe davvero comodo una vostra recensione. ',
-            'Per chi come noi lavora su passaparola e zona, il giudizio di chi sta dietro al banco ',
-            'vale più di qualsiasi pubblicità.</p>',
+            '<p>è passato un po\' di tempo da quando abbiamo installato la macchina e ci fa piacere ',
+            'risentirvi per sapere come sta andando e se vi state trovando bene!</p>',
+            '<p>Speriamo che la macchina stia rispondendo alle vostre esigenze e che il nostro servizio ',
+            'sia stato all\'altezza delle vostre aspettative.</p>',
+            '<p>Se siete soddisfatti della vostra esperienza con '.$azienda.', ci farebbe davvero piacere ',
+            'se voleste dedicarci qualche minuto per lasciare una recensione.</p>',
+            '<p>Il vostro riscontro è per noi molto prezioso e rappresenta una bella soddisfazione per ',
+            'tutto il lavoro che facciamo ogni giorno.</p>',
         ]);
     }
 }

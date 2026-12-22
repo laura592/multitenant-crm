@@ -33,8 +33,8 @@ Lascia una recensione su Google
 </div>
 
 <div style="margin-top:24px;">
-	Grazie e buon lavoro,<br>
-	<strong>Il team di {{ $azienda }}</strong>
+	Grazie ancora per aver scelto {{ $azienda }} e buon lavoro!<br>
+	<strong>Il team {{ $azienda }}</strong>
 </div>
 
 <x-mail.footer-tenant :tenant="$tenant" />
