@@ -189,3 +189,67 @@ ricambi Franke usciti dal listino 2027 e i doppioni rimasti a catalogo. Non ne e
 stato disattivato nessuno, quindi il valore per "non attivo" non lo sappiamo, e `STATO`
 non e' fra le colonne del tracciato di importazione: oggi **non c'e' modo di disattivare
 articoli in blocco**. Chiesto anch'esso nella stessa mail.
+
+## Le risposte del fornitore (17/12/2026)
+
+Diego ha risposto alla mail del 16/12. Tre cose cambiano le conclusioni scritte
+qui sopra, e una le smentisce.
+
+### `stato`: il valore per disattivare e' `"S"`
+
+`"A"` = attivo, **`"S"` = sospeso**. Un articolo sospeso:
+
+- sparisce dalle ricerche, API comprese (`/articoli/lista` torna solo gli attivi);
+- **non viene cancellato**: i documenti gia' emessi restano come sono e lo storico
+  si continua a leggere da `/articoli/documenti-per-articolo` e
+  `/articoli/movimenti-vendita`;
+- **di norma resta inseribile nei documenti nuovi**. Se si vuole impedirlo davvero
+  e' una configurazione che deve cambiare il fornitore;
+- si riattiva in qualsiasi momento rimettendo `"A"`.
+
+### La colonna `SW_STATO` esiste, ma non era nel tracciato
+
+L'importazione articoli da Excel **gestisce gia' lo stato**: basta aggiungere la
+colonna **`SW_STATO`** con valore `S` sui codici da sospendere (`A` per riattivarli).
+Il tracciato ricevuto a dicembre elencava solo le colonne principali e questa non
+c'era. Quindi la disattivazione in blocco **si puo' fare in autonomia**, al contrario
+di quanto concluso sopra. Il fornitore raccomanda una prova su pochi codici prima.
+
+### `PREZZO_1` non ha data di decorrenza
+
+Confermato: il prezzo importato **vale da subito**, e la data che compare e' solo
+quella dell'ultima modifica. Per far partire i prezzi dal 1 gennaio il file va
+importato a fine giornata dell'ultimo giorno lavorativo, o il primo giorno utile
+di gennaio. Non esiste modo di programmarlo prima.
+
+### Rotte di lettura che non conoscevamo
+
+Da usare con **al massimo 4 chiamate in parallelo**, come concordato a ottobre dopo
+l'incidente del pool di connessioni:
+
+| Rotta | A cosa serve |
+|---|---|
+| `GET /articoli/ricerca?rql=eq(stato,"A")&limit=(0,100)` | catalogo degli attivi, paginato: poi `(100,100)`, `(200,100)`... finche' la pagina torna vuota |
+| `GET /articoli/giacenze?ult_mov=01/01/2025` | articoli con movimenti di magazzino **da** quella data (formato `gg/mm/aaaa`) |
+| `GET /articoli/documenti-per-articolo?codice=XXX&data_da=2025-01-01` | i documenti in cui un singolo codice compare (formato data diverso: `aaaa-mm-gg`) |
+| `GET /articoli/movimenti-vendita` | storico delle vendite di un articolo |
+
+La differenza fra i primi due da' **gli articoli fermi**, che e' esattamente la
+domanda a cui il CRM non sa rispondere: i DDT non sono nel CRM, quindi i 1.828
+"candidati chiusura" dell'export di dicembre sono ciechi sulle uscite di magazzino.
+
+### Correzione: sulle anagrafiche la scrittura c'e' gia'
+
+La conclusione scritta sopra — "sulle anagrafiche non c'e' proprio nulla da
+abilitare" — **e' sbagliata**. La rotta esiste ed e' **`PUT /anagrafica/f15/{id}`**:
+i 404 ottenuti in test venivano da un path indovinato male, non da una funzione
+assente. Dedurre l'esistenza di una rotta dal suo codice di errore dice solo se
+*quel* path esiste.
+
+Sugli articoli invece il quadro regge: oggi il servizio REST prevede solo la
+**creazione** (`POST /articoli/`, il 403 era un diniego di permessi), e il fornitore
+sta aggiungendo la modifica di un articolo esistente. Avvisera' quando c'e'.
+
+Entrambe le scritture, articoli e anagrafiche, **ci vengono attivate su richiesta**.
+Oggi non sono attive e il perimetro resta quello concordato: lettura su articoli e
+anagrafiche, scrittura solo sulle schede lavoro.
