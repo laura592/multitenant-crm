@@ -16,6 +16,7 @@ use App\Filament\Resources\CustomerResource\RelationManagers\QuotesRelationManag
 use App\Filament\Resources\CustomerResource\RelationManagers\RichiesteRelationManager;
 use App\Filament\Resources\CustomerResource\RelationManagers\ServiceReportsRelationManager;
 use App\Models\Customer;
+use App\Support\Clienti\Attivita;
 use App\Support\Controlli\AnagraficheDoppie;
 use App\Support\Controlli\ClientiSenzaDatiFiscali;
 use App\Support\DisplayName;
@@ -369,6 +370,38 @@ class CustomerResource extends Resource
             ])
             ->defaultSort('company_name')
             ->filters([
+                /*
+                 * ACCESO PER DEFAULT (23/12/2026).
+                 *
+                 * Delle 2.517 anagrafiche, 1.991 non hanno ne' un
+                 * rapportino ne' un preventivo: arrivano dall'importazione
+                 * di Eureka e non sono errori, ma cercare un cliente
+                 * voleva dire scorrere nove schede morte per trovarne una
+                 * viva. Per difetto l'elenco mostra solo chi ha ancora un
+                 * filo con noi (vedi Attivita); "Fermi" da' l'elenco
+                 * opposto, quello da cui si decide chi mettere a dormire
+                 * su Eureka, e svuotando il campo tornano tutti.
+                 *
+                 * Un default e' una cosa seria: va scritto sopra la
+                 * tabella fra i filtri attivi, dove si vede, e si deve
+                 * poter togliere in un clic. Entrambe le cose le fa
+                 * Filament da se' — a patto di usare un filtro vero e non
+                 * una condizione nascosta dentro getEloquentQuery(), che
+                 * invece non si vedrebbe e non si potrebbe spegnere.
+                 */
+                Tables\Filters\SelectFilter::make('attivita')
+                    ->label('Attività')
+                    ->placeholder('Tutti, anche i fermi')
+                    ->options([
+                        'attivi' => 'Solo clienti attivi',
+                        'fermi' => 'Solo clienti fermi',
+                    ])
+                    ->default('attivi')
+                    ->query(fn (Builder $query, array $data): Builder => match ($data['value'] ?? null) {
+                        'attivi' => Attivita::soloAttivi($query),
+                        'fermi' => Attivita::soloFermi($query),
+                        default => $query,
+                    }),
                 // I tre filtri che fanno atterrare la pagina dei controlli
                 // (/admin/alex/controlli) sulle sue righe. Prima portavano
                 // all'elenco nudo: "vedi tutti i clienti? come faccio a
