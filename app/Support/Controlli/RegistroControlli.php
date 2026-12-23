@@ -168,7 +168,7 @@ class RegistroControlli
     {
         return new Controllo(
             titolo: 'Clienti con lavoro aperto e senza dati fiscali',
-            spiegazione: 'Hanno gia\' un preventivo o un rapportino ma non hanno ne\' P.IVA ne\' codice fiscale: non si possono mandare in Eureka, quindi non si puo\' fatturare quello che e\' gia\' stato fatto.',
+            spiegazione: 'Hanno gia\' un preventivo o un rapportino ma non hanno ne\' P.IVA ne\' codice fiscale, e non hanno nemmeno un pagante a cui intestare la fattura: quando si arriva alla fattura elettronica non si sa a chi farla. Le sedi operative che fatturano al gestore non ci sono, ed e\' giusto: la P.IVA non devono averla. Attenzione, non e\' lavoro bloccato — Eureka le schede le accetta lo stesso (al 23/12/2026, 1.771 rapportini su 1.778 di questi clienti risultano gia\' in gestionale, e sulle anagrafiche Eureka il dato fiscale manca tanto quanto qui): il nodo viene dopo, al momento di emettere.',
             icona: 'heroicon-o-exclamation-circle',
             // La condizione (e il perche' di "solo chi ha un lavoro
             // aperto") sta in ClientiSenzaDatiFiscali, da dove la prende
@@ -176,7 +176,7 @@ class RegistroControlli
             conta: fn () => ClientiSenzaDatiFiscali::query()->count(),
             url: fn () => self::conFiltro(CustomerResource::getUrl('index'), 'controllo_senza_dati_fiscali'),
             visibile: fn () => self::puo('view_any_customer'),
-            quandoZero: 'Tutti i clienti hanno almeno un dato fiscale.',
+            quandoZero: 'Ogni cliente con un lavoro in ballo ha un dato fiscale, suo o del pagante.',
             azione: 'Apri i clienti',
         );
     }
