@@ -339,7 +339,7 @@ class RegistroControlli
     {
         return new Controllo(
             titolo: 'Materiali senza prezzo, ma usati dove si fattura',
-            spiegazione: 'Il listino del materiale e\' il prezzo che la riga si porta in fattura: a zero, la riga del rapportino esce senza importo e il canone di una fornitura vale niente. Qui ci sono solo quelli gia\' finiti su un rapportino o su un noleggio — i materiali Eureka a zero che nessuno usa non compaiono.',
+            spiegazione: 'Materiali senza listino che su un rapportino o su una fornitura sono usciti DAVVERO senza importo: li\' sono soldi che non si sono chiesti. Non ci sono le prestazioni che si quotano volta per volta — rimessaggio, trasporto, sopralluogo, lucidatura — perche\' il prezzo lo scrive il tecnico sulla riga e il listino a zero e\' giusto cosi\'. Misurato il 23/12/2026: su 442 righe il prezzo c\'era 430 volte, per 84.122,55 EUR. Attenzione: questo controllo guarda indietro, avvisa quando la riga e\' gia\' uscita.',
             icona: 'heroicon-o-currency-euro',
             conta: fn () => MaterialiSenzaPrezzo::query()->count(),
             // Prima si ordinava per prezzo crescente e si sperava: i 124 da
@@ -349,7 +349,7 @@ class RegistroControlli
             // MaterialiSenzaPrezzo che li conta qui sopra.
             url: fn () => self::conFiltro(MaterialResource::getUrl('index'), 'controllo_senza_prezzo'),
             visibile: fn () => self::puo('view_any_material'),
-            quandoZero: 'Ogni materiale che fattura ha il suo prezzo.',
+            quandoZero: 'Nessuna riga e\' uscita senza importo.',
             azione: 'Apri i materiali',
         );
     }

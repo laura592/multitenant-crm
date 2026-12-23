@@ -29,6 +29,25 @@ use Illuminate\Database\Eloquent\Builder;
  * Il modello di macchina e l'ordine al fornitore restano fuori di proposito:
  * nessuno dei due valorizza niente, e ci porterebbero dentro altri 200
  * materiali su cui non c'e' nulla da correggere.
+ *
+ * SECONDA STRETTA (23/12/2026): non basta essere stati usati dove si
+ * fattura, bisogna esserne usciti SENZA IMPORTO. La misura in produzione
+ * spiega perche': dei 121 segnalati, le righe di rapportino erano 442 e
+ * 430 avevano un importo vero, per 84.122,55 EUR gia' fatturati. Le righe
+ * nude erano 12, su 9 materiali.
+ *
+ * Il motivo sta nei nomi di cio' che veniva segnalato: i piu' usati sono
+ * RIMESSAGGIO, MANUTENZIONE, TRASPORTO, LUCIDATURA, SOPRALUOGO,
+ * INSTALLAZIONE IMPIANTO. Non sono ricambi da listino, sono prestazioni
+ * che si quotano volta per volta, e il prezzo lo scrive il tecnico sulla
+ * riga. Per loro list_price a zero e' giusto, e chiedere di "sistemarlo"
+ * manda qualcuno a inventare un listino che non deve esistere.
+ *
+ * IL PREZZO DA PAGARE, detto chiaro: cosi' il controllo diventa
+ * retrospettivo — avvisa dopo che una riga e' uscita senza prezzo, non
+ * prima. E' una scelta fatta sui numeri (su 442 righe il prezzo c'era 430
+ * volte, quindi il meccanismo regge da solo) e va rivista se un domani le
+ * righe nude tornano a crescere.
  */
 class MaterialiSenzaPrezzo
 {
@@ -64,13 +83,24 @@ class MaterialiSenzaPrezzo
                     ->join('service_reports', 'service_reports.id', '=', 'service_report_materials.service_report_id')
                     ->whereColumn('service_report_materials.material_id', 'materials.id')
                     ->whereNull('service_report_materials.deleted_at')
-                    ->whereNull('service_reports.deleted_at'))
+                    ->whereNull('service_reports.deleted_at')
+                    // …e quella riga e' uscita DAVVERO senza importo.
+                    ->where(fn ($r) => $r
+                        ->whereNull('service_report_materials.line_total_snapshot')
+                        ->orWhere('service_report_materials.line_total_snapshot', '<=', 0))
+                    ->where(fn ($r) => $r
+                        ->whereNull('service_report_materials.prezzo_stimato')
+                        ->orWhere('service_report_materials.prezzo_stimato', '<=', 0)))
                 ->orWhereExists(fn ($s) => $s
                     ->selectRaw('1')
                     ->from('noleggio_forniture')
                     ->join('noleggi', 'noleggi.id', '=', 'noleggio_forniture.noleggio_id')
                     ->whereColumn('noleggio_forniture.material_id', 'materials.id')
-                    ->whereNull('noleggi.deleted_at')));
+                    ->whereNull('noleggi.deleted_at')
+                    // Stessa domanda, sull'unico prezzo che la fornitura ha.
+                    ->where(fn ($r) => $r
+                        ->whereNull('noleggio_forniture.prezzo_unitario')
+                        ->orWhere('noleggio_forniture.prezzo_unitario', '<=', 0))));
     }
 
     /** @return Builder<Material> */
