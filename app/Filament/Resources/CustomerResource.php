@@ -15,7 +15,6 @@ use App\Filament\Resources\CustomerResource\RelationManagers\NoleggiRelationMana
 use App\Filament\Resources\CustomerResource\RelationManagers\QuotesRelationManager;
 use App\Filament\Resources\CustomerResource\RelationManagers\RichiesteRelationManager;
 use App\Filament\Resources\CustomerResource\RelationManagers\ServiceReportsRelationManager;
-use App\Models\Agente;
 use App\Models\Customer;
 use App\Support\Controlli\AnagraficheDoppie;
 use App\Support\Controlli\ClientiSenzaDatiFiscali;
@@ -100,20 +99,6 @@ class CustomerResource extends Resource
                         ->helperText('Obbligatoria la ragione sociale oppure almeno il nome del referente.'),
                     ...CustomerContactFields::schema(),
                     Forms\Components\TextInput::make('website')->label('Sito web')->url()->maxLength(255),
-                    // Chi segue il cliente. Dall'elenco si assegna anche a
-                    // gruppi (azione di massa "Assegna agente"): 1.500
-                    // clienti uno alla volta non li compila nessuno.
-                    Forms\Components\Select::make('agente_id')
-                        ->label('Agente')
-                        ->relationship('agente', 'nome', fn ($query) => $query->where('attivo', true)->orderBy('nome'))
-                        ->getOptionLabelFromRecordUsing(fn (Agente $record) => $record->etichetta())
-                        ->searchable()
-                        ->preload()
-                        ->createOptionForm([
-                            Forms\Components\TextInput::make('nome')->label('Nome')->required()->maxLength(255),
-                            Forms\Components\TextInput::make('zona')->label('Zona')->maxLength(255),
-                        ])
-                        ->helperText('Chi segue questo cliente. Si gestiscono in Vendite → Agenti.'),
                 ]),
             Forms\Components\Section::make('Indirizzo')
                 ->columns(3)
@@ -145,6 +130,61 @@ class CustomerResource extends Resource
                         ->columnSpanFull()
                         ->helperText('Lascia vuoto se il cliente paga per se stesso. Imposta un altro cliente se qualcun altro paga al posto suo (es. un gestore che ha messo una macchina in comodato presso questo cliente): preventivi e rapportini restano su questo cliente, ma verranno intestati/inviati al cliente scelto qui.')
                         ->extraAttributes(['data-tour' => 'customers-field-billing']),
+                ]),
+            // Il consenso al marketing arrivava solo dal modulo del sito, e
+            // basta: quello che i clienti danno a voce quando firmano
+            // l'offerta non aveva un posto dove stare, quindi per Brevo quei
+            // clienti non esistevano (Laura, 23/12/2026). Un consenso
+            // raccolto a voce vale, ma va dimostrato: qui si scrive quando e
+            // in che occasione, che e' esattamente quello che serve mostrare
+            // se qualcuno lo contesta.
+            Forms\Components\Section::make('Consenso marketing')
+                ->description('Serve per le campagne e la newsletter (Brevo). Non serve per le mail che riguardano il rapporto in corso: rapportini, preventivi, solleciti, richieste di recensione.')
+                ->columns(2)
+                ->schema([
+                    Forms\Components\Toggle::make('ha_consenso_marketing')
+                        ->label('Il cliente ha dato il consenso')
+                        ->helperText('Acceso, il cliente entra nelle liste di Brevo al prossimo giro (ogni ora). Spento, ne esce.')
+                        ->dehydrated(false)
+                        ->live()
+                        ->columnSpanFull()
+                        ->afterStateHydrated(fn (Forms\Components\Toggle $component, ?Customer $record) => $component->state($record?->consent_marketing_at !== null))
+                        ->afterStateUpdated(function (bool $state, Forms\Set $set, ?Customer $record): void {
+                            if (! $state) {
+                                $set('consent_marketing_at', null);
+                                $set('consent_source', null);
+
+                                return;
+                            }
+
+                            // Si riaccende un consenso che c'era gia': si
+                            // tiene la data vera, non quella di oggi.
+                            $vecchia = $record instanceof Customer ? $record->consent_marketing_at : null;
+                            $vecchia_origine = $record instanceof Customer ? (string) $record->consent_source : '';
+
+                            $set('consent_marketing_at', $vecchia ?? now());
+                            $set('consent_source', $vecchia_origine !== '' ? $vecchia_origine : 'Verbale, all\'accettazione dell\'offerta');
+                        }),
+                    Forms\Components\DateTimePicker::make('consent_marketing_at')
+                        ->label('Dato il')
+                        ->seconds(false)
+                        ->displayFormat('d/m/Y H:i')
+                        ->maxDate(now())
+                        ->visible(fn (Forms\Get $get) => (bool) $get('ha_consenso_marketing'))
+                        ->required(fn (Forms\Get $get) => (bool) $get('ha_consenso_marketing'))
+                        ->helperText('La data in cui l\'ha dato davvero, non quella di oggi.'),
+                    Forms\Components\TextInput::make('consent_source')
+                        ->label('Come e in che occasione')
+                        ->maxLength(255)
+                        ->visible(fn (Forms\Get $get) => (bool) $get('ha_consenso_marketing'))
+                        ->required(fn (Forms\Get $get) => (bool) $get('ha_consenso_marketing'))
+                        ->datalist([
+                            'Verbale, all\'accettazione dell\'offerta',
+                            'Verbale, al sopralluogo',
+                            'Verbale, per telefono',
+                            'Modulo cartaceo firmato',
+                        ])
+                        ->helperText('Chi lo ha raccolto e quando serve saperlo: scrivilo come lo racconteresti.'),
                 ]),
         ]);
     }
@@ -181,6 +221,24 @@ class CustomerResource extends Resource
                     TextEntry::make('pec')->label('PEC')->placeholder('—'),
                     TextEntry::make('billingCustomer.full_name')->label('Fatturare a')->placeholder('Se stesso')
                         ->formatStateUsing(fn (?string $state) => DisplayName::titleCase($state)),
+                ]),
+            // Si legge senza entrare in modifica: se arriva una contestazione
+            // la domanda e' "quando l'ha dato e in che occasione", e la
+            // risposta deve stare in un posto solo.
+            InfolistSection::make('Consenso marketing')
+                ->columns(3)
+                ->schema([
+                    TextEntry::make('consenso_marketing_stato')
+                        ->label('Consenso')
+                        ->badge()
+                        ->state(fn (Customer $record) => $record->consent_marketing_at !== null ? 'Dato' : 'Non dato')
+                        ->color(fn (Customer $record) => $record->consent_marketing_at !== null ? 'success' : 'gray'),
+                    TextEntry::make('consent_marketing_at')
+                        ->label('Il')
+                        ->dateTime('d/m/Y H:i')
+                        ->placeholder('—'),
+                    TextEntry::make('consent_source')->label('Come')->placeholder('—'),
+                    TextEntry::make('brevo_synced_at')->label('Portato in Brevo il')->dateTime('d/m/Y H:i')->placeholder('mai'),
                 ]),
             InfolistSection::make('Gestionale')
                 ->columns(3)
@@ -273,12 +331,6 @@ class CustomerResource extends Resource
                     ->limit(30)
                     ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('city')->label('Città')->sortable(),
-                Tables\Columns\TextColumn::make('agente.nome')
-                    ->label('Agente')
-                    ->description(fn (Customer $record) => $record->agente?->zona)
-                    ->placeholder('—')
-                    ->sortable()
-                    ->toggleable(),
                 Tables\Columns\IconColumn::make('source')->visibleFrom('md')
                     ->label('Eureka')
                     // Uniformato con la colonna "Da Eureka" di MachineUnitResource
@@ -338,17 +390,6 @@ class CustomerResource extends Resource
                 Tables\Filters\Filter::make('controllo_senza_dati_fiscali')
                     ->label('Controllo: lavoro aperto e nessun dato fiscale')
                     ->query(fn (Builder $query) => ClientiSenzaDatiFiscali::applica($query)),
-                // "Tutti i clienti di Guirotto": e' il motivo per cui
-                // l'agente e' un'anagrafica e non un campo di testo.
-                Tables\Filters\SelectFilter::make('agente_id')
-                    ->label('Agente')
-                    ->relationship('agente', 'nome', fn ($query) => $query->orderBy('nome'))
-                    ->getOptionLabelFromRecordUsing(fn (Agente $record) => $record->etichetta())
-                    ->searchable()
-                    ->preload(),
-                Tables\Filters\Filter::make('senza_agente')
-                    ->label('Senza agente')
-                    ->query(fn ($query) => $query->whereNull('agente_id')),
                 Tables\Filters\Filter::make('no_location')
                     ->label('Senza posizione GPS')
                     ->query(fn ($query) => $query->where(function ($inner) {
@@ -511,34 +552,6 @@ class CustomerResource extends Resource
                 // cliente alla volta (richiesta dell'ufficio, 04/09/2026).
                 // Fuori dal gruppo "azioni di massa" perche' e' l'unica non
                 // distruttiva e la si cerca subito.
-                // Assegnare l'agente cliente per cliente vuol dire non farlo
-                // mai: sono millecinquecento. Si selezionano e si assegnano.
-                Tables\Actions\BulkAction::make('assegna_agente')
-                    ->label('Assegna agente')
-                    ->icon('heroicon-o-identification')
-                    ->color('gray')
-                    ->deselectRecordsAfterCompletion()
-                    ->form([
-                        Forms\Components\Select::make('agente_id')
-                            ->label('Agente')
-                            ->options(fn () => Agente::query()
-                                ->where('attivo', true)
-                                ->orderBy('nome')
-                                ->get()
-                                ->mapWithKeys(fn (Agente $a) => [$a->getKey() => $a->etichetta()])
-                                ->all())
-                            ->searchable()
-                            ->required()
-                            ->helperText('Lo stesso agente a tutti i clienti selezionati. Per toglierlo, si svuota il campo sulla scheda.'),
-                    ])
-                    ->action(function (Collection $records, array $data) {
-                        Customer::whereKey($records->pluck('id'))->update(['agente_id' => $data['agente_id']]);
-
-                        Notification::make()
-                            ->title($records->count().' '.($records->count() === 1 ? 'cliente assegnato' : 'clienti assegnati'))
-                            ->success()
-                            ->send();
-                    }),
                 Tables\Actions\BulkAction::make('schede_anagrafiche')
                     ->label('Stampa schede anagrafiche')
                     ->icon('heroicon-o-printer')

@@ -230,11 +230,6 @@ class Tenant extends Model implements HasName
         return $this->hasMany(Noleggio::class);
     }
 
-    public function agenti(): HasMany
-    {
-        return $this->hasMany(Agente::class);
-    }
-
     public function contrattiAssistenza(): HasMany
     {
         return $this->hasMany(ContrattoAssistenza::class);

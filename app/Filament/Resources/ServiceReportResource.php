@@ -123,7 +123,7 @@ class ServiceReportResource extends Resource implements HasShieldPermissions
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['customer.billingCustomer', 'customer.agente', 'technician', 'machineUnit.billingCustomer', 'billingCustomer']);
+        return parent::getEloquentQuery()->with(['customer.billingCustomer', 'technician', 'machineUnit.billingCustomer', 'billingCustomer']);
     }
 
     public static function infolist(Infolist $infolist): Infolist
@@ -1650,17 +1650,10 @@ class ServiceReportResource extends Resource implements HasShieldPermissions
                     // default per non riportare via lo spazio recuperato
                     // sulla colonna Eureka — visibile via toggle colonne.
                     ->toggleable(isToggledHiddenByDefault: true),
-                // L'agente fra parentesi accanto al cliente (Laura,
-                // 02/11/2026): guardando l'elenco dei rapportini si vuole
-                // sapere di chi e' quel cliente senza aprirne la scheda.
+                // L'agente fra parentesi accanto al cliente e' sparito con
+                // l'anagrafica agenti (23/12/2026): non la usava nessuno.
                 Tables\Columns\TextColumn::make('customer.company_name')->wrap()->label('Cliente')->searchable()
-                    ->formatStateUsing(function (?string $state, ServiceReport $record) {
-                        $nome = DisplayName::titleCase($state);
-                        $cliente = $record->customer;
-                        $agente = $cliente instanceof Customer ? $cliente->agente?->nome : null;
-
-                        return $agente ? "{$nome} ({$agente})" : $nome;
-                    }),
+                    ->formatStateUsing(fn (?string $state) => DisplayName::titleCase($state)),
                 Tables\Columns\TextColumn::make('technician.name')->visibleFrom('md')->label('Tecnico'),
                 Tables\Columns\TextColumn::make('intervention_type')->visibleFrom('md')
                     ->label('Tipo')
