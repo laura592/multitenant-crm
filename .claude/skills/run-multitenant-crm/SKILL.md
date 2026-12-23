@@ -99,14 +99,24 @@ esplorare, inutile in headless.
 
 ## Test
 
+**Non ci sono piu'.** La suite e' stata tolta di proposito (432ec7bb, "via
+la suite di test, resta l'analisi statica"): girava solo su SQLite, mentre
+l'app parla MySQL anche nelle query scritte a mano. `php artisan test`
+risponde `Could not read XML from file .../phpunit.xml.dist`.
+
+Al suo posto, prima di committare:
+
 ```bash
-WWWUSER=$(id -u) WWWGROUP=$(id -g) docker compose exec -T laravel.test \
-  php artisan test --testsuite=Feature
+vendor/bin/pint <i file che hai toccato>          # mai `pint app/`: riformatta mezzo repo
+vendor/bin/phpstan analyse <i file che hai toccato> --memory-limit=1G
 ```
 
-~60s. Alla stesura di questa skill: **35 passati, 1 fallito, 139 pending**.
-Il fallimento e' in `tests/Feature/CustomerLavaggiRelationManagerTest.php:68`
-ed e' preesistente — verifica che sia ancora quello prima di inseguirlo.
+`phpstan` ha un baseline di ~490 voci gia' accettate: se cancelli un file
+citato li' dentro, l'analisi si rifiuta di partire finche' non togli le
+sue voci da `phpstan-baseline.neon`.
+
+La verifica vera e' guidare l'app: `driver.mjs` qui sopra, e per una mail
+il `render()` del Mailable salvato su file e aperto con Playwright.
 
 ## Gotchas
 
