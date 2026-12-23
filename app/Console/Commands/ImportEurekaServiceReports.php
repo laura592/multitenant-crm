@@ -835,7 +835,6 @@ class ImportEurekaServiceReports extends Command
                 continue;
             }
 
-
             $quantita = max(0.0, (float) ($row['quantita'] ?? 1));
 
             // Eureka manda spesso prezzo=0 sulle righe di intervento (CHIORD
@@ -875,6 +874,26 @@ class ImportEurekaServiceReports extends Command
         }
 
         $this->syncArticleMentionsFromNotes($report, $detail);
+
+        // Le righe materiale nascono QUI, dopo il save() del rapportino. Ma
+        // il piano lavaggio lo aggiorna l'hook saved() di ServiceReport, che
+        // e' gia' scattato piu' sopra, quando di materiali non ce n'era
+        // ancora nessuno: countsAsLavaggio() rispondeva "no" per tutti i
+        // rapportini che si riconoscono SOLO dal codice materiale (LAV2,
+        // LAV2MART, LAVMART, SANIFICAZIONE), cioe' senza una parola di testo
+        // libero e senza tipo intervento che lo dica.
+        //
+        // Risultato misurato il 23/12/2026: 183 rapportini dal 2023 che
+        // fatturano un lavaggio senza nessuna riga in `lavaggi` (29.068 EUR),
+        // di cui 107 su clienti con un piano attivo — piani la cui scadenza
+        // e' quindi rimasta ferma a una visita che e' gia' stata fatta.
+        // Lo storico si recupera con lavaggi:ripara-mancanti.
+        //
+        // unsetRelation non e' pignoleria: senza, materialsUsed resta la
+        // collezione vuota letta durante l'hook e la chiamata qui non
+        // cambierebbe niente.
+        $report->unsetRelation('materialsUsed');
+        $report->syncMaintenanceSchedule();
     }
 
     /**
