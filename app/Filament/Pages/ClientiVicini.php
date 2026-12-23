@@ -39,7 +39,7 @@ class ClientiVicini extends Page
     protected static ?string $navigationGroup = 'Interventi tecnici';
 
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $navigationLabel = 'Clienti vicini';
 

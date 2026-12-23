@@ -38,9 +38,9 @@ class BigliettoDaVisita extends Page implements HasForms
 
     protected static ?string $navigationIcon = 'heroicon-o-identification';
 
-    protected static ?string $navigationGroup = 'Vendite';
+    protected static ?string $navigationGroup = 'Clienti';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 5;
 
     protected static ?string $navigationLabel = 'Biglietto da visita';
 

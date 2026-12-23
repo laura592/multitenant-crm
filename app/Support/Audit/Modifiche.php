@@ -14,8 +14,6 @@ use App\Models\MachineUnit;
 use App\Models\MachineUnitPlacement;
 use App\Models\MaintenanceSchedule;
 use App\Models\Material;
-use App\Models\MaterialOrder;
-use App\Models\MaterialOrderItem;
 use App\Models\Product;
 use App\Models\ProductFamily;
 use App\Models\ProductPrice;
@@ -106,7 +104,6 @@ final class Modifiche
         'duplicato_suggerito_id' => ServiceReport::class,
         'maintenance_schedule_id' => MaintenanceSchedule::class,
         'last_lavaggio_id' => Lavaggio::class,
-        'material_order_id' => MaterialOrder::class,
         'quote_id' => Quote::class,
         'quote_group_id' => \App\Models\QuoteGroup::class,
         'parent_quote_product_id' => \App\Models\QuoteProduct::class,
@@ -157,7 +154,6 @@ final class Modifiche
         'spostamento_scartato' => 'Spostamento scartato',
         'fusione_suggerita_motivo' => 'Perché sembra la stessa macchina',
         'duplicato_suggerito_motivo' => 'Perché sembra un doppione',
-        'material_order_id' => 'Ordine',
         'quote_id' => 'Preventivo',
         'information_request_id' => 'Richiesta informazioni',
         'category_id' => 'Categoria',
@@ -665,10 +661,6 @@ final class Modifiche
 
         if ($record instanceof ServiceReportProduct) {
             return (self::nomeDi($record->product) ?? 'Ricambio').' su '.(self::nomeDi($record->serviceReport) ?? '?');
-        }
-
-        if ($record instanceof MaterialOrderItem) {
-            return (self::nomeDi($record->material) ?? 'Materiale').' su '.(self::nomeDi($record->order) ?? '?');
         }
 
         if ($record instanceof MachineUnitPlacement) {

@@ -224,6 +224,12 @@ class AdminPanelProvider extends PanelProvider
             // "Amministrazione", che invece e' lavoro d'ufficio quotidiano
             // (scaduto clienti, scadenzario, automezzi).
             ->navigationGroups([
+                // "Clienti" e "Vendite" erano un gruppo solo di dodici voci
+                // (23/12/2026). Dodici non si leggono: si cerca. Diviso per
+                // domanda — "chi e'" (anagrafica, richieste, agenda,
+                // recensioni) contro "cosa gli abbiamo offerto" (preventivi,
+                // offerte, noleggi, contratti) — nessuno dei due passa i sei.
+                NavigationGroup::make('Clienti')->collapsed(),
                 NavigationGroup::make('Vendite')->collapsed(),
                 NavigationGroup::make('Interventi tecnici')->collapsed(),
                 NavigationGroup::make('Magazzino')->collapsed(),

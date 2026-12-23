@@ -51,7 +51,7 @@ class RichiesteSullaMappa extends Page
     // chi non ce l'ha non vede nemmeno il bottone.
     protected static bool $shouldRegisterNavigation = false;
 
-    protected static ?string $navigationGroup = 'Vendite';
+    protected static ?string $navigationGroup = 'Clienti';
 
     protected static ?int $navigationSort = 3;
 

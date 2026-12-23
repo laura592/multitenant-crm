@@ -45,7 +45,7 @@ class RiepilogoOre extends Page implements HasForms
 
     protected static ?string $navigationGroup = 'Personale';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Riepilogo ore';
 

@@ -72,10 +72,10 @@ class MaterialResource extends Resource
     }
 
     /**
-     * Campi condivisi fra il form completo della resource e il mini form di
-     * creazione rapida dentro "Aggiungi materiali" su un ordine (vedi
-     * MaterialOrderResource::EditMaterialOrder), cosi' non restano due copie
-     * a rischio di disallinearsi.
+     * I campi del materiale, in un metodo a parte perche' servivano anche al
+     * mini form di creazione rapida dentro un ordine materiali (tolto il
+     * 23/12/2026: un solo ordine in sei mesi). Restano qui: il form della
+     * resource li usa, e separarli non costa niente.
      *
      * @return array<Forms\Components\Component>
      */
@@ -85,13 +85,12 @@ class MaterialResource extends Resource
             Forms\Components\TextInput::make('code')
                 ->label('Codice')
                 ->required()
-                // Tabella e record-da-ignorare espliciti: questo campo e'
-                // condiviso anche col mini form di creazione rapida dentro
-                // l'ordine (EditMaterialOrder). Senza 'table' Filament dedurrebbe
-                // la tabella dal modello della pagina ospitante (MaterialOrder);
-                // senza l'ignorable esplicito farebbe lo stesso anche per il
-                // record da escludere dal controllo di unicita' (li' non c'e'
-                // comunque nessun Material da ignorare, e' sempre una creazione).
+                // Tabella e record-da-ignorare espliciti: servivano quando
+                // questo campo viveva anche dentro il form di un ordine
+                // materiali, dove Filament deduceva la tabella dal modello
+                // della pagina ospitante e cercava i codici doppi nel posto
+                // sbagliato. L'ordine non c'e' piu' (23/12/2026), ma esplicito
+                // e' comunque il verso giusto: non dipende da chi ospita.
                 ->unique(
                     table: Material::class,
                     ignorable: fn (?Model $record) => $record instanceof Material ? $record : null,

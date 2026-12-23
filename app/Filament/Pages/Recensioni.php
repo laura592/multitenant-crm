@@ -46,9 +46,9 @@ class Recensioni extends Page implements HasTable
 
     protected static ?string $navigationIcon = 'heroicon-o-star';
 
-    protected static ?string $navigationGroup = 'Vendite';
+    protected static ?string $navigationGroup = 'Clienti';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Recensioni';
 

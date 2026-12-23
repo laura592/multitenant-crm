@@ -53,7 +53,7 @@ class AuditLogResource extends Resource
     // accanto a Sync Eureka.
     protected static ?string $navigationGroup = 'Impostazioni';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 6;
 
     protected static ?string $navigationLabel = 'Log modifiche';
 

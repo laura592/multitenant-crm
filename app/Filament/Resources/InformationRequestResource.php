@@ -36,9 +36,9 @@ class InformationRequestResource extends Resource
 
     protected static ?string $navigationIcon = 'heroicon-o-inbox-arrow-down';
 
-    protected static ?string $navigationGroup = 'Vendite';
+    protected static ?string $navigationGroup = 'Clienti';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Richieste informazioni';
 

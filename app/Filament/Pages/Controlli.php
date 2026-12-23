@@ -31,6 +31,8 @@ class Controlli extends Page
 
     protected static ?string $navigationGroup = 'Impostazioni';
 
+    protected static ?int $navigationSort = 7;
+
     protected static ?string $navigationLabel = 'Controlli';
 
     protected static ?string $title = 'Controlli sui dati';

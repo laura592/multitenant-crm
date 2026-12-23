@@ -56,8 +56,6 @@ class AuditLog extends Activity
             MachineUnitPlacement::class => 'Collocazione macchina',
             MaintenanceSchedule::class => 'Piano manutenzione',
             Lavaggio::class => 'Lavaggio',
-            MaterialOrder::class => 'Ordine materiali',
-            MaterialOrderItem::class => 'Riga ordine materiali',
             TimeEntry::class => 'Timbratura',
             LeaveRequest::class => 'Richiesta ferie/permesso',
             InformationRequest::class => 'Richiesta informazioni',
@@ -94,7 +92,6 @@ class AuditLog extends Activity
         $apribile = match (true) {
             $subject instanceof ServiceReportMaterial,
             $subject instanceof ServiceReportProduct => $subject->serviceReport,
-            $subject instanceof MaterialOrderItem => $subject->order,
             $subject instanceof MachineUnitPlacement => $subject->machineUnit,
             $subject instanceof InformationRequestNote => $subject->informationRequest,
             $subject instanceof ProductPrice => $subject->product,
@@ -187,13 +184,12 @@ class AuditLog extends Activity
             $subject === null => null,
             $subject instanceof Tenant => $subject->id,
             $subject instanceof ProductPrice => $subject->product?->tenant_id,
-            // Le righe figlie non hanno tenant_id proprio: senza questi tre
+            // Le righe figlie non hanno tenant_id proprio: senza questi
             // casi finirebbero a NULL, che per SharedAcrossTenants significa
             // "catalogo condiviso" — cioe' la riga di un rapportino di un
             // partner leggibile dall'audit di tutti gli altri.
             $subject instanceof ServiceReportMaterial,
             $subject instanceof ServiceReportProduct => $subject->serviceReport?->tenant_id,
-            $subject instanceof MaterialOrderItem => $subject->order?->tenant_id,
             $subject instanceof QuoteProduct => self::stringaONull($subject->quote?->getAttribute('tenant_id')),
             default => $subject->tenant_id ?? null,
         };

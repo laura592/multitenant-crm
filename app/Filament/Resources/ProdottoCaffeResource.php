@@ -34,6 +34,22 @@ class ProdottoCaffeResource extends Resource
 
     protected static ?int $navigationSort = 5;
 
+    /*
+     * FUORI DAL MENU, MA VIVO (23/12/2026).
+     *
+     * Laura aveva chiesto di toglierlo del tutto: il caffe' ormai si carica
+     * come materiale, e nove schede di listino sembravano un residuo. Non
+     * si puo': da questi nove prodotti pescano 21 offerte caffe' su 22 (94
+     * righe su 97) e 23 forniture di noleggio su 44. Cancellarli vorrebbe
+     * dire righe senza prezzo in documenti gia' mandati ai clienti.
+     *
+     * Resta quindi il catalogo invisibile delle offerte caffe', che e'
+     * sempre stato il suo unico mestiere: si apre dalla pagina del prodotto
+     * o scrivendo l'indirizzo, e si tocca solo quando cambiano i prezzi del
+     * caffe'. Una voce di menu in meno, niente di rotto.
+     */
+    protected static bool $shouldRegisterNavigation = false;
+
     protected static ?string $navigationLabel = 'Listino caffè';
 
     protected static ?string $modelLabel = 'prodotto';

@@ -53,7 +53,7 @@ class QuoteProductsRelationManager extends RelationManager
             // non sono un campo della riga preventivo, si azzerano al
             // riaprire il form) — cercare per nome su 600+ prodotti era il
             // problema segnalato, stesso pattern di filtro a cascata gia'
-            // usato in MaterialOrderResource per i materiali.
+            // che gli ordini materiali usavano per i materiali.
             Forms\Components\Grid::make(2)
                 ->schema([
                     Forms\Components\Select::make('brand_filter')

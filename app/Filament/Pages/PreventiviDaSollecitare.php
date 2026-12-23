@@ -80,7 +80,7 @@ class PreventiviDaSollecitare extends Page implements HasTable
 
     protected static ?string $navigationGroup = 'Vendite';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 3;
 
     protected static ?string $navigationLabel = 'Da sollecitare';
 

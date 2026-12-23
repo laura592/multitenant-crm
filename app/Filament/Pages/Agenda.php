@@ -52,11 +52,11 @@ class Agenda extends Page
     // appuntamenti presi su richieste informazioni, cioe' lavoro
     // commerciale. I lavori dei tecnici ci compaiono di contorno
     // (Laura, 04/11/2026).
-    protected static ?string $navigationGroup = 'Vendite';
+    protected static ?string $navigationGroup = 'Clienti';
 
     // In cima al gruppo: l'agenda si apre al mattino, prima dei clienti e
     // delle richieste.
-    protected static ?int $navigationSort = 0;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Agenda';
 

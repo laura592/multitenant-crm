@@ -30,7 +30,7 @@ class LeaveRequestResource extends Resource
 
     protected static ?string $navigationGroup = 'Personale';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Ferie e permessi';
 

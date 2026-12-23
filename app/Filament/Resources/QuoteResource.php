@@ -60,7 +60,7 @@ class QuoteResource extends Resource
 
     protected static ?string $navigationGroup = 'Vendite';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 1;
 
     protected static ?string $navigationLabel = 'Preventivi';
 
@@ -893,7 +893,7 @@ class QuoteResource extends Resource
      * agganciando entrambi (sorgente + copia) alla stessa Offerta
      * (QuoteGroup) - se il sorgente non ne aveva gia' una, ne crea una nuova
      * al volo (docs/architecture.md §14). Stesso schema dell'azione
-     * "Duplica" di MaterialOrderResource, con in piu' l'aggancio al gruppo e
+     * "Duplica" che stava sugli ordini materiali, con in piu' l'aggancio al gruppo e
      * la copia delle righe (comprese le opzioni figlie, remappando
      * parent_quote_product_id) - stessa logica di copia gia' usata da
      * ConfigureMachineAction::createQuoteProducts().

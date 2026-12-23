@@ -25,7 +25,7 @@ class NotificationSettings extends Page implements HasForms
 
     protected static ?string $navigationGroup = 'Impostazioni';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Notifiche';
 

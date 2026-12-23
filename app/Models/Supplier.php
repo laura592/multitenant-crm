@@ -29,9 +29,4 @@ class Supplier extends Model
     {
         return $this->hasMany(Material::class);
     }
-
-    public function materialOrders(): HasMany
-    {
-        return $this->hasMany(MaterialOrder::class);
-    }
 }

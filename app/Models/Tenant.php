@@ -210,11 +210,6 @@ class Tenant extends Model implements HasName
         return $this->hasMany(LeaveRequest::class);
     }
 
-    public function materialOrders(): HasMany
-    {
-        return $this->hasMany(MaterialOrder::class);
-    }
-
     public function lettureCasette(): HasMany
     {
         return $this->hasMany(LetturaCasetta::class);

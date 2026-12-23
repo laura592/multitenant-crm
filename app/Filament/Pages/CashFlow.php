@@ -55,7 +55,7 @@ class CashFlow extends Page implements HasTable
 
     protected static ?string $navigationGroup = 'Amministrazione';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     protected static ?string $navigationLabel = 'Cash flow';
 

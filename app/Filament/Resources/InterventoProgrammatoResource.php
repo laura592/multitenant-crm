@@ -43,7 +43,7 @@ class InterventoProgrammatoResource extends Resource
 
     protected static ?string $navigationGroup = 'Interventi tecnici';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Programmazione';
 

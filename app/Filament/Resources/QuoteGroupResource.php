@@ -60,7 +60,7 @@ class QuoteGroupResource extends Resource
 
     protected static ?string $navigationGroup = 'Vendite';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 2;
 
     protected static ?string $navigationLabel = 'Offerte';
 
