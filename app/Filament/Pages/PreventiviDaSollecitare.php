@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Filament\Concerns\ApreStampeInNuovaScheda;
 use App\Filament\Resources\QuoteGroupResource;
 use App\Filament\Resources\QuoteResource;
+use App\Filament\Widgets\NoleggiDaSollecitareWidget;
 use App\Models\Quote;
 use App\Models\QuoteContatto;
 use App\Models\QuoteEmail;
@@ -24,6 +25,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Filament\Widgets\Widget;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -84,7 +86,7 @@ class PreventiviDaSollecitare extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Da sollecitare';
 
-    protected static ?string $title = 'Preventivi da sollecitare';
+    protected static ?string $title = 'Da sollecitare';
 
     protected static string $view = 'filament.pages.preventivi-da-sollecitare';
 
@@ -115,6 +117,40 @@ class PreventiviDaSollecitare extends Page implements HasTable
     {
         return 'Chi richiamare per avere un sì o un no, in ordine di urgenza. '
             .'Una riga per trattativa: le alternative della stessa offerta sono una sola telefonata.';
+    }
+
+    /**
+     * I noleggi proposti e mai tornati, sotto i preventivi.
+     *
+     * Stessa pagina e non una sua, perche' "Da sollecitare" e' il posto
+     * dove si va per sapere chi richiamare: una seconda pagina con lo
+     * stesso mestiere vorrebbe dire ricordarsi di guardare in due posti, e
+     * la cosa che si dimentica e' sempre la seconda. Due tabelle e non
+     * righe mescolate, perche' quella qui sopra e' un aggregato per
+     * trattativa su quotes e un noleggio e' un contratto solo, con altre
+     * colonne: una UNION avrebbe prodotto righe che mentono su meta' dei
+     * campi (vedi NoleggiDaSollecitareWidget).
+     *
+     * Il widget sparisce da solo quando non c'e' nessun noleggio fermo.
+     *
+     * @return array<int, class-string<Widget>>
+     */
+    protected function getFooterWidgets(): array
+    {
+        return [
+            NoleggiDaSollecitareWidget::class,
+        ];
+    }
+
+    /**
+     * I widget stanno sotto la tabella, non accanto: a tutta larghezza,
+     * come la tabella sopra. Senza, Filament li impagina su due colonne e
+     * un elenco di contratti da richiamare finirebbe schiacciato a meta'
+     * pagina.
+     */
+    public function getFooterWidgetsColumns(): int|array
+    {
+        return 1;
     }
 
     /**

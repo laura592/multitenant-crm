@@ -7,24 +7,6 @@ parameters:
 			path: app/Exports/FeriePermessiExport.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$material\.$#'
-			identifier: property.notFound
-			count: 11
-			path: app/Exports/MaterialOrderExport.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$quantity\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Exports/MaterialOrderExport.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) contains unresolvable type\.$#'
-			identifier: argument.unresolvableType
-			count: 1
-			path: app/Exports/MaterialOrderExport.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
 			identifier: property.notFound
 			count: 1
@@ -863,66 +845,6 @@ parameters:
 			identifier: nullsafe.neverNull
 			count: 3
 			path: app/Filament/Resources/MaintenanceScheduleResource/RelationManagers/LavaggiRelationManager.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$material\.$#'
-			identifier: property.notFound
-			count: 3
-			path: app/Filament/Resources/MaterialOrderResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$material_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$quantity\.$#'
-			identifier: property.notFound
-			count: 4
-			path: app/Filament/Resources/MaterialOrderResource.php
-
-		-
-			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:map\(\) contains unresolvable type\.$#'
-			identifier: argument.unresolvableType
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource.php
-
-		-
-			message: '#^Unsafe call to private method App\\Filament\\Resources\\MaterialOrderResource\:\:materialQuantityInputs\(\) through static\:\:\.$#'
-			identifier: staticClassAccess.privateMethod
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource.php
-
-		-
-			message: '#^Parameter \#1 \$order of static method App\\Filament\\Resources\\MaterialOrderResource\:\:addMaterialsFormSchema\(\) expects App\\Models\\MaterialOrder\|null, Illuminate\\Database\\Eloquent\\Model\|int\|string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource/Pages/EditMaterialOrder.php
-
-		-
-			message: '#^Parameter \#1 \$record of static method App\\Filament\\Resources\\MaterialOrderResource\:\:streamExcel\(\) expects App\\Models\\MaterialOrder, Illuminate\\Database\\Eloquent\\Model\|int\|string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource/Pages/EditMaterialOrder.php
-
-		-
-			message: '#^Parameter \#1 \$record of static method App\\Filament\\Resources\\MaterialOrderResource\:\:streamPdf\(\) expects App\\Models\\MaterialOrder, Illuminate\\Database\\Eloquent\\Model\|int\|string\|null given\.$#'
-			identifier: argument.type
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource/Pages/EditMaterialOrder.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource/Pages/ListMaterialOrders.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$supplier_id\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Filament/Resources/MaterialOrderResource/RelationManagers/ItemsRelationManager.php
 
 		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$company_name\.$#'
