@@ -8,6 +8,7 @@ use App\Filament\Resources\MaintenanceScheduleResource\RelationManagers\LavaggiR
 use App\Models\Customer;
 use App\Models\MachineUnit;
 use App\Models\MaintenanceSchedule;
+use App\Support\Controlli\PianiDaRiaprire;
 use App\Support\Controlli\PianiScaduti;
 use App\Support\Controlli\PianiSenzaCadenza;
 use App\Support\DisplayName;
@@ -473,6 +474,9 @@ class MaintenanceScheduleResource extends Resource
                 Tables\Filters\Filter::make('controllo_piani_senza_cadenza')
                     ->label('Controllo: senza cadenza, non possono scadere')
                     ->query(fn (Builder $query) => PianiSenzaCadenza::applica($query)),
+                Tables\Filters\Filter::make('controllo_piani_da_riaprire')
+                    ->label('Controllo: fermi per la stagione, senza data di riapertura')
+                    ->query(fn (Builder $query) => PianiDaRiaprire::applica($query)),
                 Tables\Filters\Filter::make('nascondi_chiusi')
                     ->label('Nascondi chiusi')
                     ->query(fn ($query) => $query->where('status', '!=', MaintenanceSchedule::STATUS_CHIUSO))

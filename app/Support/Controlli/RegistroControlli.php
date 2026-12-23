@@ -51,6 +51,7 @@ class RegistroControlli
             self::clientiSenzaDatiFiscali(),
             self::pianiScaduti(),
             self::pianiSenzaCadenza(),
+            self::pianiDaRiaprire(),
             self::macchineSenzaPiano(),
             self::rapportiniMaiInviati(),
             self::mezziScoperti(),
@@ -208,6 +209,27 @@ class RegistroControlli
             visibile: fn () => self::puo('view_any_maintenance::schedule'),
             quandoZero: 'Ogni piano che deve scadere sa ogni quanto.',
             azione: 'Apri i piani',
+        );
+    }
+
+    /**
+     * La sveglia di primavera: i piani fermi che nessuno ha detto quando
+     * riaprire. La condizione e il perche' di una sveglia invece di una data
+     * indovinata stanno in PianiDaRiaprire.
+     */
+    private static function pianiDaRiaprire(): Controllo
+    {
+        return new Controllo(
+            titolo: 'Piani fermi per la stagione, senza una data per riaprire',
+            spiegazione: 'Un piano in pausa esce apposta da ogni elenco: digest del lunedi\', scaduti, "in scadenza". Chi ha una data di riapertura riparte da solo; chi non ce l\'ha aspetta che se ne ricordi una persona, e se a marzo non ci pensa nessuno l\'impianto attraversa tutta la stagione senza che nulla lo nomini. Il CRM non puo\' indovinare quando un locale riapre — lo decide il cliente — quindi qui non c\'e\' una data messa a caso: da marzo a ottobre questi piani vengono messi in pagina perche\' la domanda si possa fare nel mese giusto.',
+            icona: 'heroicon-o-sun',
+            conta: fn () => PianiDaRiaprire::conta(),
+            url: fn () => self::conFiltro(MaintenanceScheduleResource::getUrl('index'), 'controllo_piani_da_riaprire'),
+            visibile: fn () => self::puo('view_any_maintenance::schedule'),
+            quandoZero: PianiDaRiaprire::inStagione()
+                ? 'Ogni piano fermo sa quando ripartire.'
+                : 'Siamo fuori stagione: e\' giusto che gli impianti stagionali siano fermi. Da marzo questo controllo torna a guardare.',
+            azione: 'Apri i piani fermi',
         );
     }
 
