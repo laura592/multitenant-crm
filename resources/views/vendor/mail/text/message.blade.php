@@ -21,7 +21,8 @@
     {{-- Footer --}}
     <x-slot:footer>
         <x-mail::footer>
-            © {{ date('Y') }} {{ config('app.name') }}. @lang('All rights reserved.')
+            {{-- Vuoto come nella versione HTML: i dati dell'azienda stanno
+                 nel corpo, il nome del gestionale non si manda ai clienti. --}}
         </x-mail::footer>
     </x-slot:footer>
 </x-mail::layout>

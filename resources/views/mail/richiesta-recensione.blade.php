@@ -11,10 +11,11 @@
 		: \App\Mail\RichiestaRecensioneMail::testoStandard($cliente);
 @endphp
 
+{{-- Niente sottotitolo: il nome dell'azienda e' gia' nel logo sopra e
+     nella firma in fondo, ripeterlo qui e' solo rumore (Laura, 22/12/2026). --}}
 <x-mail.hero
 	kicker="Due minuti, se ne ha voglia"
 	title="Come sta andando la macchina?"
-	:subtitle="$azienda"
 />
 
 {!! $prosa !!}
