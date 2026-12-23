@@ -217,6 +217,9 @@ class RolePermissions
                 'page_PagantiMacchine',
                 'page_Agenda',
                 'page_RichiesteSullaMappa',
+                // Chiedere una recensione e' tenere i rapporti con i
+                // clienti: lo fa l'ufficio, non i tecnici.
+                'page_Recensioni',
             ],
             'admin' => [
                 ...self::expand('brand', self::MANAGE),
@@ -296,6 +299,7 @@ class RolePermissions
                 // percio' la vede anche "amministratore" (il titolare, che
                 // quei preventivi li ha firmati lui).
                 'page_PreventiviDaSollecitare',
+                'page_Recensioni',
             ],
             // Specchio di "admin" sopra, risorsa per risorsa: stesso
             // perimetro, solo MANAGE_NO_DELETE al posto di MANAGE/FULL_MANAGE.
@@ -346,6 +350,7 @@ class RolePermissions
                 'page_NotificationSettings',
                 'page_GestionaleSyncReview',
                 'page_PreventiviDaSollecitare',
+                'page_Recensioni',
             ],
             default => throw new \InvalidArgumentException("Ruolo sconosciuto: {$role}"),
         };

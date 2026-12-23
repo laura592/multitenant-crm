@@ -150,6 +150,37 @@ class ChiediRecensione
     }
 
     /** @param  array<string, mixed>  $data */
+    /**
+     * Manda la richiesta e ne tiene traccia. Qui non si notifica niente a
+     * schermo: lo fa chi chiama, che sa se sta mandando una mail sola o
+     * trenta. L'eccezione si lascia uscire, con la riga gia' segnata come
+     * fallita.
+     *
+     * @param  array<int, string>  $destinatari
+     * @param  array<int, string>  $cc
+     */
+    public static function manda(Customer $cliente, array $destinatari, array $cc = [], ?string $messaggio = null): void
+    {
+        $richiesta = $cliente->richiesteRecensione()->create([
+            'user_id' => auth()->id(),
+            'recipient_email' => implode(', ', $destinatari),
+            'cc_email' => $cc !== [] ? implode(', ', $cc) : null,
+            'subject' => RichiestaRecensioneMail::oggetto(),
+            'message' => $messaggio,
+            'status' => 'sent',
+        ]);
+
+        try {
+            OutsideLivewireRender::run(fn () => Mail::to($destinatari)
+                ->cc($cc)
+                ->send(new RichiestaRecensioneMail($cliente, $messaggio)));
+        } catch (\Throwable $e) {
+            $richiesta->update(['status' => 'failed', 'error_message' => $e->getMessage()]);
+
+            throw $e;
+        }
+    }
+
     private static function invia(?Customer $cliente, array $data): void
     {
         if (! $cliente) {
@@ -167,19 +198,8 @@ class ChiediRecensione
             return;
         }
 
-        $richiesta = $cliente->richiesteRecensione()->create([
-            'user_id' => auth()->id(),
-            'recipient_email' => implode(', ', $destinatari),
-            'cc_email' => $cc ? implode(', ', $cc) : null,
-            'subject' => RichiestaRecensioneMail::oggetto(),
-            'message' => $data['messaggio'] ?? null,
-            'status' => 'sent',
-        ]);
-
         try {
-            OutsideLivewireRender::run(fn () => Mail::to($destinatari)
-                ->cc($cc)
-                ->send(new RichiestaRecensioneMail($cliente, $data['messaggio'] ?? null)));
+            self::manda($cliente, $destinatari, $cc, $data['messaggio'] ?? null);
 
             Notification::make()
                 ->title('Richiesta mandata')
@@ -187,8 +207,6 @@ class ChiediRecensione
                 ->success()
                 ->send();
         } catch (\Throwable $e) {
-            $richiesta->update(['status' => 'failed', 'error_message' => $e->getMessage()]);
-
             Notification::make()->title('Invio fallito')->body($e->getMessage())->danger()->send();
         }
     }
