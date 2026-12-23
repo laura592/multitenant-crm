@@ -152,6 +152,20 @@ class RolePermissions
                 'page_PagantiMacchine',
                 'page_Agenda',
                 'page_RichiesteSullaMappa',
+                /*
+                 * Dati a mano dal pannello e mai scritti qui (23/12/2026).
+                 *
+                 * `ruoli:sincronizza` ricostruisce i ruoli da questo file:
+                 * quello che qui non c'e', il comando lo toglie. Il
+                 * biglietto da visita, le partite fornitori e la lettura
+                 * delle offerte caffe' erano stati concessi dal pannello e
+                 * funzionavano da mesi — il primo giro di sincronizzazione
+                 * li avrebbe spenti a Igor e ad Alessandro senza che
+                 * nessuno avesse chiesto di toglierli. Scritti qui, il file
+                 * dice la verita' e il comando non sorprende piu'.
+                 */
+                'page_BigliettoDaVisita',
+                ...self::expand('offerta::caffe', ['view_any', 'view']),
             ],
             'amministrazione' => [
                 // Profilo ufficio: la gestione amministrativa del personale,
@@ -300,6 +314,10 @@ class RolePermissions
                 // quei preventivi li ha firmati lui).
                 'page_PreventiviDaSollecitare',
                 'page_Recensioni',
+                // Vedi la nota sul ruolo "dipendente": concessi dal
+                // pannello, mai scritti qui.
+                'page_BigliettoDaVisita',
+                'page_PartiteFornitori',
             ],
             // Specchio di "admin" sopra, risorsa per risorsa: stesso
             // perimetro, solo MANAGE_NO_DELETE al posto di MANAGE/FULL_MANAGE.
@@ -351,6 +369,8 @@ class RolePermissions
                 'page_GestionaleSyncReview',
                 'page_PreventiviDaSollecitare',
                 'page_Recensioni',
+                // Vedi la nota sul ruolo "dipendente".
+                'page_BigliettoDaVisita',
             ],
             default => throw new \InvalidArgumentException("Ruolo sconosciuto: {$role}"),
         };
