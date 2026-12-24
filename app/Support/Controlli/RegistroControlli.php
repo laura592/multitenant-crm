@@ -6,6 +6,7 @@ use App\Filament\Resources\CustomerResource;
 use App\Filament\Resources\MachineUnitResource;
 use App\Filament\Resources\MaintenanceScheduleResource;
 use App\Filament\Resources\MaterialResource;
+use App\Filament\Resources\QuoteGroupResource;
 use App\Filament\Resources\ServiceReportResource;
 use App\Filament\Resources\VehicleResource;
 use App\Models\Lavaggio;
@@ -54,6 +55,7 @@ class RegistroControlli
             self::pianiDaRiaprire(),
             self::macchineSenzaPiano(),
             self::rapportiniMaiInviati(),
+            self::offerteDaChiudere(),
             self::mezziScoperti(),
             self::lavaggiSenzaVie(),
             self::macchineForseSpostate(),
@@ -268,6 +270,22 @@ class RegistroControlli
             visibile: fn () => self::puo('view_any_service::report'),
             quandoZero: 'Tutti i rapportini chiusi sono passati in Eureka.',
             azione: 'Apri i rapportini',
+        );
+    }
+
+    private static function offerteDaChiudere(): Controllo
+    {
+        return new Controllo(
+            titolo: 'Offerte aperte che dentro non hanno piu\' niente in gioco',
+            spiegazione: 'L\'offerta (OFF-...) e le soluzioni a confronto (PRV-...) hanno due stati distinti, e possono andare fuori sincrono: le soluzioni vengono chiuse una per una e il gruppo resta "Inviato". L\'elenco delle offerte aperte conta allora piu\' del vero, e per accorgersene bisogna aprirle una a una. Il 24/12/2026 erano tre su dieci, la piu\' vecchia ferma da 154 giorni con 22.000 euro dentro. Dal 12/11/2026 il rifiuto allinea il gruppo da solo, ma lo scaduto no, e una correzione fatta fuori dall\'app non fa scattare nulla: qui si guarda il risultato, non la causa.',
+            icona: 'heroicon-o-inbox-stack',
+            // La condizione sta in OfferteDaChiudere, da dove la prende
+            // anche il filtro della tabella offerte.
+            conta: fn () => OfferteDaChiudere::conta(),
+            url: fn () => self::conFiltro(QuoteGroupResource::getUrl('index'), 'controllo_da_chiudere'),
+            visibile: fn () => self::puo('view_any_quote::group'),
+            quandoZero: 'Ogni offerta aperta ha almeno una soluzione ancora in piedi.',
+            azione: 'Apri le offerte',
         );
     }
 

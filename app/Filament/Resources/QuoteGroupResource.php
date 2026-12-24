@@ -19,6 +19,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Assistenza\ContrattoAssistenza;
 use App\Support\Assistenza\ContrattoAssistenzaPdf;
+use App\Support\Controlli\OfferteDaChiudere;
 use App\Support\DisplayName;
 use App\Support\OutsideLivewireRender;
 use App\Support\Pdf\OffertaCaffePdf;
@@ -38,6 +39,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Enums\IconPosition;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
@@ -523,6 +525,11 @@ class QuoteGroupResource extends Resource
                     ->toggleable(),
             ])
             ->filters([
+                // La condizione sta in OfferteDaChiudere, insieme al perche':
+                // la stessa che riempie la scheda nella pagina Controlli.
+                Tables\Filters\Filter::make('controllo_da_chiudere')
+                    ->label('Controllo: aperte ma senza soluzioni in piedi')
+                    ->query(fn (Builder $query) => OfferteDaChiudere::applica($query)),
                 Tables\Filters\SelectFilter::make('status')
                     ->label('Stato')
                     ->options(static::statusLabels()),
