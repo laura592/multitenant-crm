@@ -53,7 +53,7 @@ final class RendicontoCasettePdf
      * vuol dire niente.
      *
      * @param  CollezioneEloquent<int, LetturaCasetta>  $letture
-     * @return array<int, array{casetta: string, comune: ?string, unita: string, letture: Collection<int, LetturaCasetta>, mesi: array<int, array<string, mixed>>, totali: array<string, ?float>}>
+     * @return array<int, array{casetta: string, comune: ?string, unita: string, letture: Collection<int, LetturaCasetta>, mesi: array<int, array<string, mixed>>, totali: array<string, ?float>, conteggi: array<string, int>}>
      */
     private static function raggruppa(CollezioneEloquent $letture): array
     {
@@ -66,6 +66,7 @@ final class RendicontoCasettePdf
                 'letture' => $gruppo->sortBy('data')->values(),
                 'mesi' => RendicontoMensile::perMese($gruppo),
                 'totali' => RendicontoMensile::totali($gruppo),
+                'conteggi' => RendicontoMensile::conteggi($gruppo),
             ])
             ->sortBy('comune')
             ->values()

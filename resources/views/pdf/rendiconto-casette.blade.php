@@ -142,7 +142,15 @@
                     {{-- Si sommano SOLO le differenze: la somma di una colonna
                          di contatori progressivi e' un numero senza significato. --}}
                     <tr class="totali-mese">
-                        <td class="etichetta" colspan="6">Totale {{ mb_strtolower($mese['etichetta']) }}</td>
+                        {{-- I conteggi al posto delle spunte: al Comune serve
+                             sapere quante volte e' stata fatta ogni cosa nel
+                             mese, non ricontare i segni di spunta a mano. --}}
+                        <td class="etichetta">Totale {{ mb_strtolower($mese['etichetta']) }}</td>
+                        <td class="centro">{{ $mese['conteggi']['controllo_pulizia'] ?: '·' }}</td>
+                        <td class="centro">{{ $mese['conteggi']['sanificazione'] ?: '·' }}</td>
+                        <td class="centro">{{ $mese['conteggi']['ricarica_co2'] ?: '·' }}</td>
+                        <td class="centro">{{ $mese['conteggi']['sostituzione_filtro'] ?: '·' }}</td>
+                        <td></td>
                         <td class="destra periodo">{!! $num($mese['totali']['erogato']) !!}</td>
                         <td></td>
                         <td class="destra periodo">{!! $num($mese['totali']['incasso']) !!}</td>
@@ -157,7 +165,12 @@
                      mese solo ripeterebbe la riga qui sopra. --}}
                 @if(count($c['mesi']) > 1)
                     <tr class="totali">
-                        <td class="etichetta" colspan="6">Totale del periodo</td>
+                        <td class="etichetta">Totale del periodo</td>
+                        <td class="centro">{{ $c['conteggi']['controllo_pulizia'] ?: '·' }}</td>
+                        <td class="centro">{{ $c['conteggi']['sanificazione'] ?: '·' }}</td>
+                        <td class="centro">{{ $c['conteggi']['ricarica_co2'] ?: '·' }}</td>
+                        <td class="centro">{{ $c['conteggi']['sostituzione_filtro'] ?: '·' }}</td>
+                        <td></td>
                         <td class="destra periodo">{!! $num($c['totali']['erogato']) !!}</td>
                         <td></td>
                         <td class="destra periodo">{!! $num($c['totali']['incasso']) !!}</td>
