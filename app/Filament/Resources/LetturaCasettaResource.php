@@ -18,6 +18,7 @@ use Filament\Facades\Filament;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Forms\Get;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -429,10 +430,50 @@ class LetturaCasettaResource extends Resource
                 ->label('Rendiconto PDF')
                 ->icon('heroicon-o-document-arrow-down')
                 ->color('gray')
-                ->action(function ($livewire) {
+                // Il rendiconto al Comune si manda un mese per volta, e chi
+                // scarica ha in testa "dicembre", non il filtro che aveva
+                // lasciato sulla tabella. Il mese si sceglie qui, al momento
+                // di stampare, e si somma a quello che e' gia' filtrato a
+                // schermo (la casetta, per dirne una), non lo sostituisce.
+                ->modalHeading('Rendiconto PDF')
+                ->modalDescription('Una pagina per casetta, su carta intestata.')
+                ->modalSubmitActionLabel('Scarica')
+                ->modalWidth('md')
+                ->form([
+                    Forms\Components\Select::make('mese')
+                        ->label('Mese delle letture')
+                        ->placeholder('Tutte quelle che vedo a schermo')
+                        // Solo i mesi che hanno davvero delle letture, col
+                        // quante: un elenco fisso degli ultimi due anni
+                        // sarebbe quasi tutto vuoto e non direbbe dove
+                        // guardare.
+                        ->options(fn (): array => static::mesiConLetture())
+                        ->native(false),
+                ])
+                ->action(function (array $data, $livewire) {
                     $letture = $livewire->getFilteredSortedTableQuery()
                         ->with(['machineUnit', 'customer', 'rilevataDa'])
+                        ->when(
+                            filled($data['mese'] ?? null),
+                            fn (Builder $q) => $q->whereBetween('data', [
+                                Carbon::createFromFormat('Y-m', $data['mese'])->startOfMonth()->toDateString(),
+                                Carbon::createFromFormat('Y-m', $data['mese'])->endOfMonth()->toDateString(),
+                            ]),
+                        )
                         ->get();
+
+                    // Meglio dirlo che consegnare un PDF di sole
+                    // intestazioni: capita scegliendo un mese insieme a un
+                    // filtro casetta che in quel mese non ha giri.
+                    if ($letture->isEmpty()) {
+                        Notification::make()
+                            ->title('Nessuna lettura in questo mese')
+                            ->body('Con i filtri attivi non c\'e\' niente da stampare.')
+                            ->warning()
+                            ->send();
+
+                        return null;
+                    }
 
                     // OutsideLivewireRender: senza, il PDF si porta
                     // dentro i commenti <!--[if BLOCK]--> che Livewire
@@ -447,7 +488,10 @@ class LetturaCasettaResource extends Resource
 
                     return response()->streamDownload(
                         fn () => print $pdf->output(),
-                        'rendiconto-casette-'.now()->format('Y-m-d').'.pdf',
+                        // Il nome del file dice il mese: in una cartella di
+                        // rendiconti, "2026-12" si ritrova, la data in cui
+                        // e' stato scaricato no.
+                        'rendiconto-casette-'.($data['mese'] ?? now()->format('Y-m-d')).'.pdf',
                     );
                 }),
 
@@ -489,6 +533,34 @@ class LetturaCasettaResource extends Resource
      *
      * @return Collection<string, string>
      */
+    /**
+     * I mesi che hanno almeno una lettura, dal piu' recente, col numero di
+     * letture accanto.
+     *
+     * Non un elenco fisso degli ultimi N mesi: le casette sono partite a
+     * ottobre 2026 e il giro e' mensile, quindi un elenco a calendario
+     * sarebbe per nove decimi vuoto e costringerebbe a provare un mese per
+     * volta per sapere dove ci sono dati.
+     *
+     * @return array<string, string>
+     */
+    public static function mesiConLetture(): array
+    {
+        return LetturaCasetta::query()
+            ->selectRaw("DATE_FORMAT(data, '%Y-%m') AS mese, COUNT(*) AS quante")
+            ->groupBy('mese')
+            ->orderByDesc('mese')
+            ->get()
+            ->mapWithKeys(function (LetturaCasetta $riga): array {
+                $mese = (string) $riga->getAttribute('mese');
+                $quante = (int) $riga->getAttribute('quante');
+
+                return [$mese => ucfirst(Carbon::createFromFormat('Y-m', $mese)->translatedFormat('F Y'))
+                    .' — '.$quante.' '.($quante === 1 ? 'lettura' : 'letture')];
+            })
+            ->all();
+    }
+
     public static function casette(): Collection
     {
         // Memorizzata: il form la chiede tre volte per disegnare un solo
