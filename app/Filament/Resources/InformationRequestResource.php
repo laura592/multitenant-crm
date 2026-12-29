@@ -144,7 +144,13 @@ class InformationRequestResource extends Resource
                         ->preload(),
                     Forms\Components\Textarea::make('request_details')
                         ->label('Dettagli richiesta')
+                        // autosize: rows() resta il minimo e il campo cresce
+                        // fino a contenere tutto. Qui dentro finisce anche
+                        // un'email incollata dal cliente (vedi RI-2026-0257,
+                        // un preventivo per una A600 lungo due paragrafi):
+                        // con tre righe fisse si leggeva da uno spioncino.
                         ->rows(3)
+                        ->autosize()
                         ->columnSpanFull()
                         ->extraAttributes(['data-tour' => 'information-requests-field-details']),
                 ]),
@@ -165,6 +171,7 @@ class InformationRequestResource extends Resource
                             Forms\Components\Textarea::make('notes')
                                 ->label('Note')
                                 ->rows(2)
+                                ->autosize()
                                 ->columnSpan(2),
                         ])
                         ->columns(3)
@@ -200,7 +207,8 @@ class InformationRequestResource extends Resource
                                 ->required(),
                             Forms\Components\Textarea::make('body')
                                 ->label('Nota')
-                                ->rows(1)
+                                ->rows(2)
+                                ->autosize()
                                 ->required(),
                         ])
                         ->columns(2)
@@ -502,7 +510,8 @@ class InformationRequestResource extends Resource
                                 ->required(),
                             Forms\Components\Textarea::make('notes')
                                 ->label('Note')
-                                ->rows(2),
+                                ->rows(2)
+                                ->autosize(),
                         ])
                         // Non sovrascrive piu' quello che c'e': se ne aggiunge
                         // un altro, e la richiesta puo' averne due aperti
@@ -549,6 +558,7 @@ class InformationRequestResource extends Resource
                             Forms\Components\Textarea::make('body')
                                 ->label('Nota')
                                 ->rows(2)
+                                ->autosize()
                                 ->required(),
                         ])
                         ->action(fn (InformationRequest $record, array $data) => $record->notes()->create($data)),
