@@ -218,8 +218,14 @@ class LeadIntakeController extends Controller
                 $riga .= ', '.$dati['fascia_oraria'];
             }
 
-            if ($quando->isPast()) {
+            // Confronto per giorno, non per istante: la data arriva senza
+            // orario, quindi vale mezzanotte, e `isPast()` marcherebbe come
+            // passato anche un sopralluogo chiesto per oggi — che invece e'
+            // la cosa piu' urgente che ci sia su questa scheda.
+            if ($quando->isBefore(CarbonImmutable::today())) {
                 $riga .= ' — ATTENZIONE: data gia\' passata.';
+            } elseif ($quando->isSameDay(CarbonImmutable::today())) {
+                $riga .= ' — E\' OGGI.';
             }
 
             $righe[] = '';
