@@ -7,6 +7,7 @@ use App\Models\InformationRequest;
 use App\Models\Tenant;
 use App\Support\Lead\Campagna;
 use App\Support\LeadSpam;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,21 @@ class LeadIntakeController extends Controller
             'tipo_attivita' => ['nullable', 'string', 'max:64'],
             'volumi' => ['nullable', 'string', 'max:32'],
             'note' => ['nullable', 'string'],
+
+            // Quando il visitatore gradirebbe il sopralluogo. NON finisce in
+            // appointment_at: quella colonna e' lo specchio del prossimo
+            // appuntamento vero (vedi InformationRequest::riallinea) e viene
+            // riscritta a ogni salvataggio, oltre ad alimentare la mappa e il
+            // colore in elenco. Una data solo richiesta metterebbe li' dentro
+            // sopralluoghi che nessuno ha confermato. Il form stesso dice
+            // "ve lo confermiamo noi per telefono": qui e' un'informazione da
+            // leggere, e chi lavora la richiesta fissa l'appuntamento vero.
+            // Senza 'after_or_equal:today': un lead rigiocato in ritardo ha
+            // una data ormai passata, e scartarlo per questo sarebbe peggio.
+            'data_sopralluogo' => ['nullable', 'date'],
+
+            // A scelta multipla sul sito: arriva gia' unito in stringa.
+            'fascia_oraria' => ['nullable', 'string', 'max:64'],
 
             'consenso_privacy' => ['required', 'boolean'],
             'consenso_marketing' => ['nullable', 'boolean'],
@@ -189,6 +205,26 @@ class LeadIntakeController extends Controller
             if (filled($dati[$campo] ?? null)) {
                 $righe[] = "{$etichetta}: {$dati[$campo]}";
             }
+        }
+
+        // Il sopralluogo prima delle note: e' la cosa che fa scattare una
+        // telefonata, e se la data e' gia' passata va vista subito.
+        if (filled($dati['data_sopralluogo'] ?? null)) {
+            $quando = CarbonImmutable::parse($dati['data_sopralluogo']);
+
+            $riga = 'Sopralluogo richiesto per: '.$quando->translatedFormat('l j F Y');
+
+            if (filled($dati['fascia_oraria'] ?? null)) {
+                $riga .= ', '.$dati['fascia_oraria'];
+            }
+
+            if ($quando->isPast()) {
+                $riga .= ' — ATTENZIONE: data gia\' passata.';
+            }
+
+            $righe[] = '';
+            $righe[] = $riga;
+            $righe[] = 'Da confermare per telefono: il sito non lo fissa.';
         }
 
         if (filled($dati['note'] ?? null)) {
