@@ -114,11 +114,22 @@ class Product extends Model
         return $this->belongsToMany(Product::class, 'product_exclusions', 'product_id', 'excludes_product_id');
     }
 
+    /**
+     * Il prezzo in vigore oggi, o null se non ce n'e' uno.
+     *
+     * Niente ripiego sull'ultimo prezzo inserito: un listino che e' scaduto
+     * e' scaduto. Il ripiego pescava per data di inserimento, non di
+     * validita', quindi su una macchina ritirata a fine 2026 — con il 2026
+     * chiuso e nessun 2027 — restituiva il prezzo 2025, caricato dopo il
+     * 2026 e percio' "piu' recente". Un preventivo usciva con una cifra
+     * di due anni prima senza che nulla lo segnalasse. Meglio niente
+     * prezzo: si vede subito, e chi quota se ne accorge.
+     */
     public function getCurrentPrice(): ?ProductPrice
     {
         $today = now()->toDateString();
 
-        $validPrice = $this->prices()
+        return $this->prices()
             ->where(function ($query) use ($today) {
                 $query->where('valid_from', '<=', $today)->orWhereNull('valid_from');
             })
@@ -127,8 +138,6 @@ class Product extends Model
             })
             ->orderByDesc('created_at')
             ->first();
-
-        return $validPrice ?? $this->prices()->orderByDesc('created_at')->first();
     }
 
     public function isMachine(): bool
