@@ -42,6 +42,10 @@
         .progressivo { color: #6b7280; }
         .periodo { font-weight: bold; color: #020F30; }
 
+        tr.mese td { background: #020F30; color: #fff; font-weight: bold; text-transform: uppercase;
+                     font-size: 8px; letter-spacing: .08em; padding: 4px 6px; border: none; }
+        tr.totali-mese td { border-top: 1px solid #8A8F9C; border-bottom: none; padding-top: 4px; font-weight: bold; }
+        tr.totali-mese td.etichetta { text-transform: uppercase; font-size: 8px; letter-spacing: .04em; }
         tr.totali td { border-top: 1.5px solid #020F30; border-bottom: none; padding-top: 6px; font-weight: bold; }
         tr.totali td.etichetta { text-transform: uppercase; font-size: 8px; letter-spacing: .04em; }
 
@@ -102,43 +106,67 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($letture as $i => $l)
-                    <tr @class(['pari' => $i % 2 === 1])>
-                        <td class="data">{{ $l->data->format('d/m/Y') }}</td>
-                        <td class="centro">{!! $l->controllo_pulizia ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
-                        <td class="centro">{!! $l->sanificazione ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
-                        <td class="centro">{!! $l->ricarica_co2 ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
-                        <td class="centro">{!! $l->sostituzione_filtro ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
-                        <td class="destra progressivo">{!! $num($l->contatore_acqua === null ? null : (float) $l->contatore_acqua) !!}</td>
-                        <td class="destra periodo">{!! $num($l->erogato()) !!}</td>
-                        <td class="destra progressivo">{!! $num($l->incasso_totale === null ? null : (float) $l->incasso_totale) !!}</td>
-                        <td class="destra periodo">{!! $num($l->incassoPeriodo()) !!}</td>
-                        <td class="destra progressivo">{!! $num($l->valore_vendite === null ? null : (float) $l->valore_vendite) !!}</td>
-                        <td class="destra periodo">{!! $num($l->vendutoPeriodo()) !!}</td>
-                        <td class="destra">{!! $num($l->scarto()) !!}</td>
-                        <td>{{ \App\Support\DisplayName::titleCase($l->rilevataDa?->name) ?: '—' }}</td>
+                {{-- Un blocco per mese: il rendiconto va al Comune mese per
+                     mese, e con tre o quattro passaggi mensili un totale solo
+                     in fondo costringeva a rifare le somme a mano. --}}
+                @foreach($c['mesi'] as $mese)
+                    <tr class="mese">
+                        <td colspan="13">{{ $mese['etichetta'] }}</td>
                     </tr>
-                    @if($l->note)
-                        {{-- La nota su una riga sua: dentro la cella della data
-                             allargava la colonna e stringeva i numeri. --}}
+
+                    @foreach($mese['letture'] as $i => $l)
                         <tr @class(['pari' => $i % 2 === 1])>
-                            <td colspan="13" class="nota">{{ $l->data->format('d/m') }} — {{ $l->note }}</td>
+                            <td class="data">{{ $l->data->format('d/m/Y') }}</td>
+                            <td class="centro">{!! $l->controllo_pulizia ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
+                            <td class="centro">{!! $l->sanificazione ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
+                            <td class="centro">{!! $l->ricarica_co2 ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
+                            <td class="centro">{!! $l->sostituzione_filtro ? '<span class="fatto">✓</span>' : '<span class="vuoto">·</span>' !!}</td>
+                            <td class="destra progressivo">{!! $num($l->contatore_acqua === null ? null : (float) $l->contatore_acqua) !!}</td>
+                            <td class="destra periodo">{!! $num($l->erogato()) !!}</td>
+                            <td class="destra progressivo">{!! $num($l->incasso_totale === null ? null : (float) $l->incasso_totale) !!}</td>
+                            <td class="destra periodo">{!! $num($l->incassoPeriodo()) !!}</td>
+                            <td class="destra progressivo">{!! $num($l->valore_vendite === null ? null : (float) $l->valore_vendite) !!}</td>
+                            <td class="destra periodo">{!! $num($l->vendutoPeriodo()) !!}</td>
+                            <td class="destra">{!! $num($l->scarto()) !!}</td>
+                            <td>{{ \App\Support\DisplayName::titleCase($l->rilevataDa?->name) ?: '—' }}</td>
                         </tr>
-                    @endif
+                        @if($l->note)
+                            {{-- La nota su una riga sua: dentro la cella della data
+                                 allargava la colonna e stringeva i numeri. --}}
+                            <tr @class(['pari' => $i % 2 === 1])>
+                                <td colspan="13" class="nota">{{ $l->data->format('d/m') }} — {{ $l->note }}</td>
+                            </tr>
+                        @endif
+                    @endforeach
+
+                    {{-- Si sommano SOLO le differenze: la somma di una colonna
+                         di contatori progressivi e' un numero senza significato. --}}
+                    <tr class="totali-mese">
+                        <td class="etichetta" colspan="6">Totale {{ mb_strtolower($mese['etichetta']) }}</td>
+                        <td class="destra periodo">{!! $num($mese['totali']['erogato']) !!}</td>
+                        <td></td>
+                        <td class="destra periodo">{!! $num($mese['totali']['incasso']) !!}</td>
+                        <td></td>
+                        <td class="destra periodo">{!! $num($mese['totali']['venduto']) !!}</td>
+                        <td class="destra">{!! $num($mese['totali']['scarto']) !!}</td>
+                        <td></td>
+                    </tr>
                 @endforeach
 
-                {{-- Si sommano SOLO le differenze: la somma di una colonna di
-                     contatori progressivi e' un numero senza significato. --}}
-                <tr class="totali">
-                    <td class="etichetta" colspan="6">Totale del periodo</td>
-                    <td class="destra periodo">{!! $num($c['totali']['erogato']) !!}</td>
-                    <td></td>
-                    <td class="destra periodo">{!! $num($c['totali']['incasso']) !!}</td>
-                    <td></td>
-                    <td class="destra periodo">{!! $num($c['totali']['venduto']) !!}</td>
-                    <td class="destra">{!! $num($c['totali']['scarto']) !!}</td>
-                    <td></td>
-                </tr>
+                {{-- Il totale generale solo se i mesi sono piu' d'uno: con un
+                     mese solo ripeterebbe la riga qui sopra. --}}
+                @if(count($c['mesi']) > 1)
+                    <tr class="totali">
+                        <td class="etichetta" colspan="6">Totale del periodo</td>
+                        <td class="destra periodo">{!! $num($c['totali']['erogato']) !!}</td>
+                        <td></td>
+                        <td class="destra periodo">{!! $num($c['totali']['incasso']) !!}</td>
+                        <td></td>
+                        <td class="destra periodo">{!! $num($c['totali']['venduto']) !!}</td>
+                        <td class="destra">{!! $num($c['totali']['scarto']) !!}</td>
+                        <td></td>
+                    </tr>
+                @endif
             </tbody>
         </table>
 

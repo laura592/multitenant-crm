@@ -19,7 +19,8 @@ use Illuminate\Support\Collection;
  * (Laura, 30/11/2026). L'Excel resta per chi i conti ce li vuole rifare.
  *
  * UNA PAGINA PER CASETTA, orizzontale: le colonne sono dodici e in verticale
- * diventerebbero illeggibili.
+ * diventerebbero illeggibili. Dentro la pagina le letture sono divise per
+ * mese e ogni mese chiude con il suo totale (vedi RendicontoMensile).
  *
  * Le colonne "del periodo" restano VUOTE quando la differenza non si puo'
  * fare — prima lettura in assoluto, o contatore non annotato. E' la stessa
@@ -52,7 +53,7 @@ final class RendicontoCasettePdf
      * vuol dire niente.
      *
      * @param  CollezioneEloquent<int, LetturaCasetta>  $letture
-     * @return array<int, array{casetta: string, comune: ?string, unita: string, letture: Collection<int, LetturaCasetta>, totali: array<string, ?float>}>
+     * @return array<int, array{casetta: string, comune: ?string, unita: string, letture: Collection<int, LetturaCasetta>, mesi: array<int, array<string, mixed>>, totali: array<string, ?float>}>
      */
     private static function raggruppa(CollezioneEloquent $letture): array
     {
@@ -63,42 +64,11 @@ final class RendicontoCasettePdf
                 'comune' => $gruppo->first()?->customer?->company_name,
                 'unita' => $gruppo->first()?->unitaBreve() ?? 'm³',
                 'letture' => $gruppo->sortBy('data')->values(),
-                'totali' => self::totali($gruppo),
+                'mesi' => RendicontoMensile::perMese($gruppo),
+                'totali' => RendicontoMensile::totali($gruppo),
             ])
             ->sortBy('comune')
             ->values()
             ->all();
-    }
-
-    /**
-     * La riga di chiusura: somma SOLO le differenze di periodo.
-     *
-     * I contatori sono progressivi e sommarli non vuol dire niente — il
-     * totale di una colonna di letture del contatore e' un numero senza
-     * significato, ed e' esattamente quello che i vecchi fogli mettevano in
-     * fondo.
-     *
-     * Null e non zero quando non c'e' NESSUN addendo: sum() su una
-     * collezione vuota torna 0, e una casetta al primo rendiconto uscirebbe
-     * con le celle vuote e in fondo "Totale 0", cioe' l'unico numero del
-     * foglio direbbe al Comune che non e' stata erogata acqua.
-     *
-     * @param  Collection<int, LetturaCasetta>  $letture
-     * @return array<string, ?float>
-     */
-    private static function totali(Collection $letture): array
-    {
-        $somma = function (callable $valore) use ($letture): ?float {
-            $valori = $letture->map($valore)->filter(fn (?float $v): bool => $v !== null);
-
-            return $valori->isEmpty() ? null : round($valori->sum(), 2);
-        };
-
-        return [
-            'erogato' => $somma(fn (LetturaCasetta $l): ?float => $l->erogato()),
-            'incasso' => $somma(fn (LetturaCasetta $l): ?float => $l->incassoPeriodo()),
-            'venduto' => $somma(fn (LetturaCasetta $l): ?float => $l->vendutoPeriodo()),
-            'scarto' => $somma(fn (LetturaCasetta $l): ?float => $l->scarto()),
-        ];
     }
 }

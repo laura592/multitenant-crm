@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\LetturaCasetta;
+use App\Support\Casette\RendicontoMensile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -12,7 +13,7 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 
 /**
  * Un foglio di LettureCasetteExport: il rendiconto di una casetta, nell'ordine
- * in cui lo legge il Comune.
+ * in cui lo legge il Comune, diviso per mese (vedi RendicontoMensile).
  *
  * Le colonne "del periodo" sono vuote quando la differenza non si puo' fare
  * (prima lettura in assoluto, o contatore non annotato). E' voluto: il foglio
@@ -72,7 +73,41 @@ class FoglioRendicontoCasetta implements FromCollection, ShouldAutoSize, WithHea
     public function collection(): Collection
     {
         /** @var Collection<int, array<int, mixed>> $righe */
-        $righe = $this->letture->map(fn (LetturaCasetta $l): array => [
+        $righe = collect();
+
+        $mesi = RendicontoMensile::perMese($this->letture);
+
+        // Un blocco per mese: il rendiconto va al Comune mese per mese, e con
+        // tre o quattro passaggi mensili un totale solo in fondo costringeva a
+        // rifare le somme a mano.
+        foreach ($mesi as $mese) {
+            $righe->push(array_pad([mb_strtoupper($mese['etichetta'])], 14, null));
+
+            foreach ($mese['letture'] as $l) {
+                $righe->push($this->riga($l));
+            }
+
+            $righe->push($this->totali($mese['letture'], 'Totale '.mb_strtolower($mese['etichetta'])));
+            $righe->push(array_fill(0, 14, null));
+        }
+
+        if ($righe->isEmpty()) {
+            return $righe;
+        }
+
+        // Il totale generale solo se i mesi sono piu' d'uno: con un mese solo
+        // ripeterebbe la riga qui sopra.
+        if (count($mesi) > 1) {
+            $righe->push($this->totali($this->letture, 'Totale del periodo'));
+        }
+
+        return $righe->values();
+    }
+
+    /** @return array<int, mixed> */
+    private function riga(LetturaCasetta $l): array
+    {
+        return [
             $l->data->format('d/m/Y'),
             $l->controllo_pulizia ? 'Sì' : '',
             $l->sanificazione ? 'Sì' : '',
@@ -87,50 +122,37 @@ class FoglioRendicontoCasetta implements FromCollection, ShouldAutoSize, WithHea
             $l->scarto(),
             $l->rilevataDa?->name,
             $l->note,
-        ])->values();
-
-        if ($righe->isEmpty()) {
-            return $righe;
-        }
-
-        return $righe->push($this->totali());
+        ];
     }
 
     /**
-     * La riga di chiusura. Somma solo le differenze di periodo: i contatori
-     * sono progressivi e sommarli non vuol dire niente (il totale di una
-     * colonna di letture del contatore e' un numero senza significato, ed e'
-     * esattamente quello che i vecchi fogli mettevano in fondo).
+     * La riga di chiusura di un mese o dell'intero periodo. Somma solo le
+     * differenze di periodo: i contatori sono progressivi e sommarli non vuol
+     * dire niente (il totale di una colonna di letture del contatore e' un
+     * numero senza significato, ed e' esattamente quello che i vecchi fogli
+     * mettevano in fondo).
      *
+     * @param  Collection<int, LetturaCasetta>  $letture
      * @return array<int, mixed>
      */
-    private function totali(): array
+    private function totali(Collection $letture, string $etichetta): array
     {
-        // Null e non zero quando non c'e' NESSUN addendo: sum() su una
-        // collezione vuota torna 0, e una casetta al primo rendiconto -- una
-        // lettura sola, nessuna precedente -- usciva con le celle vuote e in
-        // fondo "Totale periodo 0", cioe' l'unico numero del foglio diceva al
-        // Comune che non e' stata erogata acqua. Una casella vuota si chiede,
-        // uno zero si fattura.
-        $somma = function (callable $valore): ?float {
-            $valori = $this->letture->map($valore)->filter(fn (?float $v) => $v !== null);
-
-            return $valori->isEmpty() ? null : round($valori->sum(), 2);
-        };
+        $t = RendicontoMensile::totali($letture);
+        $c = RendicontoMensile::conteggi($letture);
 
         return [
-            'Totale periodo',
-            $this->letture->where('controllo_pulizia', true)->count() ?: '',
-            $this->letture->where('sanificazione', true)->count() ?: '',
-            $this->letture->where('ricarica_co2', true)->count() ?: '',
-            $this->letture->where('sostituzione_filtro', true)->count() ?: '',
+            $etichetta,
+            $c['controllo_pulizia'] ?: '',
+            $c['sanificazione'] ?: '',
+            $c['ricarica_co2'] ?: '',
+            $c['sostituzione_filtro'] ?: '',
             null,
-            $somma(fn (LetturaCasetta $l) => $l->erogato()),
+            $t['erogato'],
             null,
-            $somma(fn (LetturaCasetta $l) => $l->incassoPeriodo()),
+            $t['incasso'],
             null,
-            $somma(fn (LetturaCasetta $l) => $l->vendutoPeriodo()),
-            $somma(fn (LetturaCasetta $l) => $l->scarto()),
+            $t['venduto'],
+            $t['scarto'],
             null,
             null,
         ];

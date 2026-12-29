@@ -305,6 +305,21 @@ class LetturaCasettaResource extends Resource
                     ->options(fn () => static::casette()),
                 Tables\Filters\Filter::make('periodo')
                     ->form([
+                        // Il rendiconto va al Comune mese per mese, quindi il
+                        // mese si sceglie da un menu' e non componendolo con
+                        // due calendari. Dal/Al restano sotto per i casi fuori
+                        // schema (un trimestre, un periodo a cavallo).
+                        Forms\Components\Select::make('mese')
+                            ->label('Mese')
+                            ->placeholder('Tutti')
+                            ->options(fn (): array => collect(range(0, 23))
+                                ->mapWithKeys(function (int $i): array {
+                                    $m = now()->startOfMonth()->subMonths($i);
+
+                                    return [$m->format('Y-m') => ucfirst($m->translatedFormat('F Y'))];
+                                })
+                                ->all())
+                            ->native(false),
                         Forms\Components\DatePicker::make('dal')->label('Dal')->native(false)->displayFormat('d/m/Y'),
                         Forms\Components\DatePicker::make('al')->label('Al')->native(false)->displayFormat('d/m/Y'),
                     ])
@@ -323,10 +338,22 @@ class LetturaCasettaResource extends Resource
                     //
                     // Le $q annidate dentro ->when() invece vanno bene: quelle
                     // le passa Laravel per posizione, non Filament per nome.
-                    ->query(fn (Builder $query, array $data) => $query
-                        ->when($data['dal'] ?? null, fn (Builder $q, string $dal) => $q->whereDate('data', '>=', $dal))
-                        ->when($data['al'] ?? null, fn (Builder $q, string $al) => $q->whereDate('data', '<=', $al)))
+                    // Il mese, quando c'e', comanda su dal/al: sono due modi
+                    // di dire la stessa cosa e combinarli darebbe un elenco
+                    // vuoto senza spiegare perche'.
+                    ->query(fn (Builder $query, array $data) => filled($data['mese'] ?? null)
+                        ? $query->whereBetween('data', [
+                            Carbon::createFromFormat('Y-m', $data['mese'])->startOfMonth()->toDateString(),
+                            Carbon::createFromFormat('Y-m', $data['mese'])->endOfMonth()->toDateString(),
+                        ])
+                        : $query
+                            ->when($data['dal'] ?? null, fn (Builder $q, string $dal) => $q->whereDate('data', '>=', $dal))
+                            ->when($data['al'] ?? null, fn (Builder $q, string $al) => $q->whereDate('data', '<=', $al)))
                     ->indicateUsing(function (array $data): ?string {
+                        if (filled($data['mese'] ?? null)) {
+                            return ucfirst(Carbon::createFromFormat('Y-m', $data['mese'])->translatedFormat('F Y'));
+                        }
+
                         $dal = ($data['dal'] ?? null) ? Carbon::parse($data['dal'])->format('d/m/Y') : null;
                         $al = ($data['al'] ?? null) ? Carbon::parse($data['al'])->format('d/m/Y') : null;
 
