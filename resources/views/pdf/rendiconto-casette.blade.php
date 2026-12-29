@@ -145,7 +145,9 @@
                         {{-- I conteggi al posto delle spunte: al Comune serve
                              sapere quante volte e' stata fatta ogni cosa nel
                              mese, non ricontare i segni di spunta a mano. --}}
-                        <td class="etichetta">Totale {{ mb_strtolower($mese['etichetta']) }}</td>
+                        {{-- Senza l'anno: la fascia qui sopra lo dice gia', e
+                             "Totale novembre 2026" mandava a capo l'etichetta. --}}
+                        <td class="etichetta">Totale {{ mb_strtolower(\Illuminate\Support\Str::before($mese['etichetta'], ' ')) }}</td>
                         <td class="centro">{{ $mese['conteggi']['controllo_pulizia'] ?: '·' }}</td>
                         <td class="centro">{{ $mese['conteggi']['sanificazione'] ?: '·' }}</td>
                         <td class="centro">{{ $mese['conteggi']['ricarica_co2'] ?: '·' }}</td>
