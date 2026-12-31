@@ -14,6 +14,7 @@ use App\Support\Controlli\FusioniDaDecidere;
 use App\Support\Controlli\MacchineForseSpostate;
 use App\Support\Controlli\MacchineSenzaPiano;
 use App\Support\DisplayName;
+use App\Support\Gestionale\ArticoloDalModello;
 use App\Support\Gestionale\EurekaClient;
 use App\Support\TariffeIntervento;
 use Filament\Actions\MountableAction;
@@ -114,11 +115,35 @@ class MachineUnitResource extends Resource
                         ->relationship('material', 'code')
                         ->getOptionLabelFromRecordUsing(fn (Material $record) => $record->display_label.' — '.$record->code)
                         ->searchable(['code', 'type', 'variant'])
-                        ->helperText('Il codice articolo con cui questa macchina e\' registrata su Eureka.'),
+                        ->helperText('Il codice articolo con cui questa macchina e\' registrata su Eureka. Senza, i rapportini di questa macchina non partono verso il gestionale.')
+                        ->live()
+                        // Il bottoncino per richiamare la proposta a mano,
+                        // quando il modello e' stato scritto prima o l'utente
+                        // ha svuotato il campo e ci ripensa.
+                        ->hintAction(
+                            Forms\Components\Actions\Action::make('proponiArticolo')
+                                ->label('Proponi dal modello')
+                                ->icon('heroicon-m-sparkles')
+                                ->visible(fn (Forms\Get $get): bool => filled($get('model_name')))
+                                ->action(function (Forms\Get $get, Forms\Set $set) {
+                                    static::proponiArticolo($get('model_name'), $set, forzando: true);
+                                })
+                        ),
                     Forms\Components\TextInput::make('model_name')
                         ->label('Modello (testo libero)')
                         ->helperText('Solo se non e\' a catalogo ne\' a gestionale.')
-                        ->maxLength(255),
+                        ->maxLength(255)
+                        // Appena scritto il modello, il CRM prova a indovinare
+                        // l'articolo Eureka: e' da qui che nascono le macchine
+                        // inserite a mano, ed e' sempre qui che si dimenticava
+                        // l'articolo (Garni Erica, 30/12/2026 — rapportino
+                        // fermo il giorno dopo l'installazione).
+                        ->live(onBlur: true)
+                        ->afterStateUpdated(function (?string $state, Forms\Get $get, Forms\Set $set) {
+                            if (blank($get('material_id')) && blank($get('product_id'))) {
+                                static::proponiArticolo($state, $set);
+                            }
+                        }),
                     Forms\Components\Select::make('type')
                         ->label('Categoria impianto')
                         ->options(static::typeLabels())
@@ -614,6 +639,40 @@ class MachineUnitResource extends Resource
             MachineUnit::STATUS_INSTALLATA => 'success',
             MachineUnit::STATUS_RIMOSSA => 'danger',
         ];
+    }
+
+    /**
+     * Compila l'articolo Eureka a partire dal modello scritto a mano, e lo
+     * dice. Non e' una scelta definitiva: il campo resta modificabile, e la
+     * notifica nomina l'articolo proprio perche' si possa smentire.
+     *
+     * $forzando = l'utente ha premuto "Proponi dal modello": allora si parla
+     * anche quando non si trova niente, altrimenti sembrerebbe rotto.
+     */
+    protected static function proponiArticolo(?string $modello, Forms\Set $set, bool $forzando = false): void
+    {
+        $esito = ArticoloDalModello::conPunteggio($modello);
+        $articolo = $esito['articolo'];
+
+        if (! $articolo) {
+            if ($forzando) {
+                Notification::make()
+                    ->title('Nessun articolo riconosciuto')
+                    ->body('Dal modello "'.$modello.'" non si capisce quale articolo Eureka sia: scegliilo a mano nel campo qui sopra.')
+                    ->warning()
+                    ->send();
+            }
+
+            return;
+        }
+
+        $set('material_id', $articolo->id);
+
+        Notification::make()
+            ->title('Articolo proposto: '.$articolo->code)
+            ->body($articolo->display_label.' (codice Eureka '.$articolo->gestionale_code.'). Controlla che sia giusto: e\' con questo che il rapportino arrivera\' al gestionale.')
+            ->success()
+            ->send();
     }
 
     public static function typeLabels(): array
